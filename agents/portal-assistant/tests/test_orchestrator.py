@@ -1068,6 +1068,8 @@ async def test_the_same_reply_outside_check_authoring_gets_no_card(monkeypatch):
     "Can you try it on order-api?",
     "run it against payments-api please",
     "test the rule on `order-api`",
+    # What the portal's component picker sends.
+    "Test it on component:default/order-api",
 ])
 def test_a_test_request_is_its_own_step(answer):
     assert _phase(_STEP2, answer) == "test"
@@ -1077,6 +1079,59 @@ def test_a_test_request_as_the_first_message_tests_the_saved_rule():
     assert orchestrator._edit_phase(
         [{"role": "user", "content": "test it on order-api"}], _EDIT_SCOPE,
     ) == "test"
+
+
+_DRAFTED = (
+    "Name: Repository must have a recent push\n\n```json\n"
+    '{"all":[{"fact":"githubDaysSinceLastPush","operator":"lessThanInclusive","value":30}]}\n```'
+)
+
+
+def test_a_test_after_a_new_check_is_saved_only_tests_it():
+    # After the save card saved a new check, the portal sends the saved
+    # check in the scope: the chat is an edit chat for it from then on.
+    chat = [
+        {"role": "user", "content": "Repos must have a push in the last 30 days"},
+        {"role": "assistant", "content": _DRAFTED},
+        {"role": "user", "content": "Test it on component:default/order-api"},
+    ]
+
+    assert orchestrator._edit_phase(chat, {"case_type": "check_authoring"}) is None
+    assert orchestrator._edit_phase(chat, _EDIT_SCOPE) == "test"
+
+
+async def test_a_saved_new_check_gets_no_second_save_card_when_tested(monkeypatch):
+    agent = _DryRunAgent("order-api meets the rule.", {
+        "status": "passed", "passed": True, "summary": "…", "reasons": [],
+        "factValues": {"githubDaysSinceLastPush": 3},
+    })
+    built = []
+
+    async def _fake_build_agent(token, scope, *, user_sub="", backstage_token=None, edit_phase=None):
+        return agent, [], {}
+
+    async def _fake_confirmation(message, scope, *, user_sub, backstage_token):
+        built.append(message)
+        return {**_CARD, "kind": "create"}
+
+    monkeypatch.setattr(orchestrator, "_build_agent", _fake_build_agent)
+    monkeypatch.setattr(orchestrator, "build_confirmation", _fake_confirmation)
+    chat = [
+        {"role": "user", "content": "Repos must have a push in the last 30 days"},
+        {"role": "assistant", "content": _DRAFTED},
+        {"role": "user", "content": "Test it on component:default/order-api"},
+    ]
+
+    events = [
+        ev async for ev in orchestrator.stream_chat(
+            messages=chat, token="t", user_sub="u", scope=_EDIT_SCOPE, backstage_token="b",
+        )
+    ]
+
+    # Saved already: a second create card would save the check twice.
+    assert built == [] and not _has_card(events)
+    (event,) = _questions(events)
+    assert _components(event)[0]["component"] == "TestCard"
 
 
 @pytest.mark.parametrize("answer", [

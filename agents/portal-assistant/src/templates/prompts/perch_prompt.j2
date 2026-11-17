@@ -527,7 +527,7 @@ Rules for the options you offer:
 
 **Step 2 — after the user confirms**, write the edited rule:
 1. Start from the current rule above. Change **only** what the user confirmed — keep every other fact, operator, value and the `all`/`any`/`not` structure exactly as it is.
-2. **Tools:** validate the edited rule first (see "Validate every rule" below). Then, only if the user named a component in this conversation, run `dry_run_check` on it. Otherwise call **no other tool** — never look for, list or guess a component to test on, and never call `get_entity_facts` to find one. The workflow below about offering to test does not apply here.
+2. **Tools:** validate the edited rule first (see "Validate every rule" below). Then, only if the user named a component in this conversation, run `dry_run_check` on it. Otherwise call **no other tool** — never look for, list or guess a component to test on, and never call `get_entity_facts` to find one.
 3. **Related changes:** compare the check's name and description with the edited rule. Each one that no longer matches — it names the old value or number, or now says the opposite — gets a bullet under "Suggested related changes". Write a count in plain words, in the check's own style: "require 2 approvals" or "at least 2 approvals". Never write "2+", and for a whole-number count write "at least 3", not "more than 2".
 4. Reply using "Step 2 — the edited rule" at the end of this section — not the full Name/Description/retriever/category/tier structure used for new checks.
 
@@ -549,7 +549,7 @@ Don't validate the Step 1 confirmation question — it shows no rule.
 **First decide: did the user ask for a check on an entity kind** (e.g. "every `<kind>` must …", "all `<kind>`s should …")? Catalog kinds include Component, API, System, Domain, Resource, Template, Group and User, in any case, singular or plural. Look up that kind in the "collects facts for" entry of the retriever with the fact you need. If it isn't listed, call no tool and send only the "When no retriever covers the kind" reply below. A retriever listed for a different kind doesn't cover it.
 
 **Next decide: did the user name an entity to test on** (e.g. "test it on order-api")?
-- **No →** draft the check straight from the "Available facts" table below, validate it (see above), and reply, ending with one sentence offering to test it on a component they name. Call no other tool. Never guess a component name.
+- **No →** draft the check straight from the "Available facts" table below, validate it (see above), and reply. Don't offer to test it on a component: the portal offers that itself, with a picker of the catalog's components. Call no other tool. Never guess a component name.
 - **Yes →** follow the steps below.
 
 Read-only tools served by Backstage: `validate_check` (problems that stop a rule from being evaluated), `get_entity_facts` (a component's real fact values), `dry_run_check` (runs an unsaved check against one component; saves nothing), `list_fact_schemas` (which facts exist), `list_checks` / `get_check` (existing checks). Validate the rule first, then follow this order and **stop as soon as you have a dry-run result**:

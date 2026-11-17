@@ -47,6 +47,14 @@ def test_prompt_refuses_a_kind_no_retriever_covers():
     assert "Catalog kinds include Component, API, System, Domain" in prompt
 
 
+def test_the_portal_offers_the_test_not_the_model():
+    # The portal shows a component picker under every drafted check, so a
+    # sentence from the model would say it twice.
+    prompt = _render(available_fact_retrievers=_RETRIEVERS)
+    assert "offering to test it on a component" not in prompt
+    assert "Don't offer to test it on a component" in prompt
+
+
 def test_dry_run_target_follows_the_retrievers_kind():
     prompt = _render(available_fact_retrievers=_RETRIEVERS)
     assert "use a full ref (`<kind>:<namespace>/<name>`) as given" in prompt
