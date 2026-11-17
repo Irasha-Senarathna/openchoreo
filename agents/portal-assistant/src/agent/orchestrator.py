@@ -34,6 +34,7 @@ from src.agent.a2ui import (
     change_card_surface,
     choice_card_surface,
     dry_run_card_surface,
+    dry_run_result_event,
     edit_question_surface,
     message_card_surface,
     notice_card_surface,
@@ -334,6 +335,7 @@ async def stream_chat(
             tool_errors: list[ToolError] = []
             async for ev in _yield_chunks(
                 agent, stamped_messages, parser, stream_text=stream_text, dry_runs=dry_runs,
+                scope=scope,
                 tool_errors=tool_errors,
             ):
                 yield ev
@@ -594,6 +596,7 @@ async def _yield_chunks(
     stream_text: bool = True,
     dry_runs: list[DryRun] | None = None,
     tool_errors: list[ToolError] | None = None,
+    scope: dict[str, Any] | None = None,
 ) -> AsyncIterator[str]:
     """Stream LangChain agent chunks and emit per-chunk NDJSON events.
 
@@ -615,8 +618,10 @@ async def _yield_chunks(
     tells the drawer when the model starts writing it.
 
     Each dry_run_check result is added to ``dry_runs``, with the component
-    and rule from its call. ``tool_errors`` holds the tool errors since the
-    last tool that worked: empty when the turn's last tool call succeeded.
+    and rule from its call, and sent at once as a ``dry_run_result`` event
+    in its test card's words (fact labels from ``scope``). ``tool_errors``
+    holds the tool errors since the last tool that worked: empty when the
+    turn's last tool call succeeded.
     """
 
     def _flush_delta() -> str | None:
@@ -669,6 +674,7 @@ async def _yield_chunks(
                     )
                     if run:
                         dry_runs.append(run)
+                        yield _emit_event(dry_run_result_event(run, scope or {}))
                 continue
 
             # ChatResponse can land via either path depending on what
