@@ -8,8 +8,10 @@ import pytest
 
 from src.agent.a2ui import (
     CATALOG_ID,
+    OWN_ANSWER,
     ask_card_surface,
     change_card_surface,
+    choice_card_surface,
     dry_run_card_surface,
     edit_question_surface,
     message_card_surface,
@@ -37,23 +39,18 @@ def _buttons(surface):
     ]
 
 
-@pytest.mark.parametrize("choices", [[], [1]])
-def test_one_proposal_gets_yes_and_no(choices):
-    surface = edit_question_surface(choices)
+def test_one_proposal_gets_yes_and_no():
+    surface = edit_question_surface()
 
     assert surface["version"] == "1.0"
     assert _buttons(surface) == [("Yes, change it", "yes"), ("No", "no")]
     assert _components(surface)["yes"]["variant"] == "primary"
-
-
-def test_numbered_choices_get_one_button_each():
-    assert _buttons(edit_question_surface([1, 2])) == [
-        ("Use choice 1", "1"), ("Use choice 2", "2"), ("No", "no"),
-    ]
+    # The chat box is there for anything else.
+    assert not any(c["component"] == "AskField" for c in _components(surface).values())
 
 
 def test_every_child_is_a_component():
-    components = _components(edit_question_surface([1, 2]))
+    components = _components(edit_question_surface())
 
     children = [*components["root"]["children"]]
     children += [c["child"] for c in components.values() if "child" in c]
@@ -62,18 +59,77 @@ def test_every_child_is_a_component():
 
 def test_the_surface_names_the_drawer_catalog():
     # A2UI's processor rejects a surface without one.
-    assert edit_question_surface([])["createSurface"]["catalogId"] == CATALOG_ID
+    assert edit_question_surface()["createSurface"]["catalogId"] == CATALOG_ID
 
 
 def test_each_surface_has_its_own_id():
     assert (
-        edit_question_surface([])["createSurface"]["surfaceId"]
-        != edit_question_surface([])["createSurface"]["surfaceId"]
+        edit_question_surface()["createSurface"]["surfaceId"]
+        != edit_question_surface()["createSurface"]["surfaceId"]
     )
 
 
 def test_the_event_passes_the_wire_validator():
-    assert '"type":"a2ui"' in emit({"type": "a2ui", "messages": [edit_question_surface([])]})
+    assert '"type":"a2ui"' in emit({"type": "a2ui", "messages": [edit_question_surface()]})
+
+
+_CURRENT_SCOPE = {
+    "current_rule": json.dumps({"all": [
+        {"fact": "githubDaysSinceLastPush", "operator": "lessThanInclusive", "value": 90},
+    ]}),
+    "available_fact_retrievers": [{"id": "r", "facts": [
+        {"name": "githubDaysSinceLastPush", "description": "Days since the last push"},
+    ]}],
+}
+
+
+def test_numbered_choices_the_change_card_can_not_show_get_a_card_of_their_own():
+    surface = choice_card_surface(
+        [(1, "60 or less, if b is 1 or c is 2"), (2, "Less than 60")],
+        "You want the limit to be 60. Should exactly 60 pass?",
+        _CURRENT_SCOPE,
+        "Recent push",
+    )
+
+    components = _components(surface)
+    root = components["root"]
+    assert (root["component"], root["title"], root["subtitle"], root["summary"]) == (
+        "AskCard", "Proposed change", "Recent push",
+        "You want the limit to be 60. Should exactly 60 pass?",
+    )
+    assert [(components[i]["label"], components[i]["value"]) for i in root["current"]] == [
+        ("Days since the last push", "90 or less"),
+    ]
+    options = [components[i] for i in root["options"]]
+    # Each choice says what it is, and sends only its number.
+    assert [(o["component"], o["badge"], o["label"]) for o in options] == [
+        ("AskOption", "1", "60 or less, if b is 1 or c is 2"),
+        ("AskOption", "2", "Less than 60"),
+    ]
+    assert [o["action"]["event"]["userMessage"] for o in options] == ["1", "2"]
+    (answer,) = [components[i] for i in root["answer"]]
+    assert (answer["component"], answer["placeholder"]) == ("AskField", OWN_ANSWER)
+    (keep,) = [components[i] for i in root["footer"]]
+    assert components[keep["child"]]["text"] == "Keep the current rule"
+    assert keep["action"]["event"]["userMessage"] == "no"
+
+
+def test_the_choice_card_without_a_plain_rule_or_a_summary():
+    nested = {"current_rule": json.dumps({"all": [{"any": [
+        {"fact": "a", "operator": "equal", "value": 1},
+    ]}]})}
+
+    surface = choice_card_surface([(1, "x"), (2, "y")], None, nested, None)
+
+    components = _components(surface)
+    root = components["root"]
+    assert "subtitle" not in root
+    assert root["current"] == []
+    assert root["summary"] == "Which of these do you want?"
+    refs = root["current"] + root["options"] + root["answer"] + root["footer"]
+    refs += [c["child"] for c in components.values() if "child" in c]
+    assert all(ref in components for ref in refs)
+    assert len(components) == len(surface["createSurface"]["components"])
 
 
 _ROWS = [
@@ -106,6 +162,9 @@ def test_the_card_for_two_choices():
     assert [t["action"]["event"]["userMessage"] for t in tiles] == ["1", "2"]
     assert (no["variant"], no["action"]["event"]["userMessage"]) == ("borderless", "no")
     assert components[no["child"]]["text"] == "Keep the current rule"
+    (answer,) = [components[i] for i in root["answer"]]
+    assert (answer["component"], answer["placeholder"]) == ("AskField", OWN_ANSWER)
+    assert answer["value"] == answer["action"]["event"]["userMessage"] == {"@path": "/reply/text"}
 
 
 def test_the_card_for_one_proposal_has_yes_and_no():
@@ -124,6 +183,9 @@ def test_the_card_for_one_proposal_has_yes_and_no():
     assert [components[b]["action"]["event"]["userMessage"] for b in root["footer"]] == [
         "yes", "no",
     ]
+    # Yes / No gets no box: the chat box is there for anything else.
+    assert "answer" not in root
+    assert not any(c["component"] == "AskField" for c in components.values())
 
 
 def test_every_card_reference_is_a_component():
@@ -131,7 +193,7 @@ def test_every_card_reference_is_a_component():
     components = _components(change_card_surface(view, "x"))
 
     root = components["root"]
-    refs = root["current"] + root["changes"] + root["footer"]
+    refs = root["current"] + root["changes"] + root["footer"] + root["answer"]
     refs += [c["child"] for c in components.values() if "child" in c]
     assert all(ref in components for ref in refs)
 
@@ -207,7 +269,7 @@ def test_the_notice_card():
         subtitle="No fact measures this", picks_label="You could check instead",
         picks=[Pick("A CODEOWNERS file exists", "Make a check on this instead: a CODEOWNERS")],
         chips_label="Or did you mean", chips=[Pick("Must have a README", "I mean: a README")],
-        note="Or describe a different check in the chat.",
+        ask="Or describe a different check",
     )
 
     surface = notice_card_surface(view)
@@ -225,7 +287,12 @@ def test_the_notice_card():
     assert (chip["component"], chip["action"]["event"]["userMessage"]) == (
         "PickChip", "I mean: a README",
     )
+    (answer,) = [components[i] for i in root["answer"]]
+    assert (answer["component"], answer["placeholder"]) == (
+        "AskField", "Or describe a different check",
+    )
     assert root["footer"] == []
+    assert "note" not in root
 
 
 def test_the_notice_card_buttons():
@@ -241,6 +308,8 @@ def test_the_notice_card_buttons():
         "primary", "Yes, check Components instead",
     )
     assert second["variant"] == "borderless"
+    # A yes / no question gets no box.
+    assert components["root"]["answer"] == []
 
 
 _ASK = AskView(
@@ -422,7 +491,22 @@ def test_the_reply_card_keeps_within_limits():
     assert len(root["sections"]) == 3
     assert all(len(components[i]["lines"]) == 8 for i in root["sections"])
     assert len(root["choices"]) == 4
-    assert root["answer"] == []
+    # Choices always come with a box to type your own answer.
+    (answer,) = [components[i] for i in root["answer"]]
+    assert answer["placeholder"] == OWN_ANSWER
+
+
+@pytest.mark.parametrize(("ask", "choices", "placeholder"), [
+    ("Or type another kind", [], "Or type another kind"),
+    (None, [], None),
+], ids=["question without choices", "plain answer"])
+def test_the_reply_card_box_without_choices(ask, choices, placeholder):
+    card = {"title": "t", "summary": "s", "choices": choices, "ask": ask}
+
+    components = _components(reply_card_surface(card, None))
+
+    answers = [components[i] for i in components["root"]["answer"]]
+    assert [a["placeholder"] for a in answers] == ([placeholder] if placeholder else [])
 
 
 @pytest.mark.parametrize("raw", [

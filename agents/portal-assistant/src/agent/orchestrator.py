@@ -32,6 +32,7 @@ from langchain_core.runnables import Runnable
 from src.agent.a2ui import (
     ask_card_surface,
     change_card_surface,
+    choice_card_surface,
     dry_run_card_surface,
     edit_question_surface,
     message_card_surface,
@@ -52,7 +53,7 @@ from src.agent.dry_run_view import DryRun, read_dry_run
 from src.agent.problem_view import ToolError, problem_view
 from src.agent.recovery import recover_with_fallback
 from src.agent.reply_view import notice_view
-from src.agent.rule_view import change_view, understood
+from src.agent.rule_view import change_view, numbered_choices, understood
 from src.agent.stream_events import ConfirmationRequiredEvent
 from src.agent.stream_events import emit as _emit_event
 from src.agent.stream_parser import ChatResponseParser
@@ -495,9 +496,12 @@ async def stream_chat(
                         surface = ask_card_surface(ask, check_name)
                     elif view:
                         surface = change_card_surface(view, check_name)
+                    elif len(choices := numbered_choices(message)) > 1:
+                        surface = choice_card_surface(
+                            choices, understood(message), scope or {}, check_name,
+                        )
                     else:
-                        choices = sorted({int(n) for n in _CHOICE_LINE_RE.findall(message)})
-                        surface = edit_question_surface(choices)
+                        surface = edit_question_surface()
                 elif edit_phase and not _proposes_rule(message):
                     ask = ask_view(message, scope or {})
                     if ask:

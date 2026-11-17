@@ -703,18 +703,25 @@ async def test_one_proposal_gets_a_change_card_with_yes_and_no(monkeypatch):
     assert _button_messages(event) == ["yes", "no"]
 
 
-async def test_choices_the_card_can_not_show_still_get_choice_buttons(monkeypatch):
+async def test_choices_the_change_card_can_not_show_get_a_choice_card(monkeypatch):
     reply = (
-        "1. **Proposed rule:** `a` `lessThanInclusive` `60` AND (`b` `equal` `1` OR `c` `equal` `2`)\n"
-        "2. **Proposed rule:** `a` `lessThan` `60`\n\n"
+        "1. **Proposed rule:** `a` `lessThanInclusive` `60` AND (`b` `equal` `1` OR `c` `equal` `2`)"
+        " — 60 or less, if b is 1 or c is 2\n"
+        "2. **Proposed rule:** `a` `lessThan` `60` — less than 60\n\n"
         "Reply with 1 or 2."
     )
 
     events, _built = await _turn(monkeypatch, _FIRST, reply)
 
     (event,) = _a2ui(events)
-    assert _components(event)[0]["component"] == "Row"
-    assert _button_messages(event) == ["1", "2", "no"]
+    components = _components(event)
+    assert components[0]["component"] == "AskCard"
+    options = [c for c in components if c["component"] == "AskOption"]
+    assert [(o["label"], o["action"]["event"]["userMessage"]) for o in options] == [
+        ("60 or less, if b is 1 or c is 2", "1"), ("Less than 60", "2"),
+    ]
+    assert _button_messages(event) == ["no"]
+    assert any(c["component"] == "AskField" for c in components)
 
 
 @pytest.mark.parametrize(("reply", "title"), [

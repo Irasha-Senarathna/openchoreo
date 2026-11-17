@@ -8,7 +8,8 @@ from the saved check (``scope["current_rule"]``) and each proposal from the
 backtick notation the prompt asks the model to use
 (`` `fact` `operator` `value` AND … ``). A rule this can't show exactly —
 nested groups, NOT, a line it can't read — gives None, and the reply keeps
-plain Yes / No buttons instead.
+plain Yes / No buttons instead, or numbered choices a card of their own
+(numbered_choices).
 """
 
 from __future__ import annotations
@@ -32,6 +33,12 @@ _LABEL_MAX = 48
 _UNDERSTOOD_RE = re.compile(
     r"^[ \t]*\**What I understood\**[ \t]*:?[ \t]*\**[ \t]*(.+)$", re.IGNORECASE | re.MULTILINE,
 )
+_CHOICE_RE = re.compile(r"^[ \t]*([1-9])[.)][ \t]+(.+)$", re.MULTILINE)
+_PROPOSED_LABEL_RE = re.compile(
+    r"^\**[ \t]*Proposed rule\**[ \t]*:?[ \t]*\**[ \t]*", re.IGNORECASE,
+)
+# The dash between a proposal's rule and the words naming it.
+_NAMED_RE = re.compile(r"\s+[—–]\s+|\s+-\s+(?=[^`]*$)")
 
 
 @dataclass
@@ -87,7 +94,7 @@ def _value(raw: str) -> Any:
 
 def _leaves(text: str) -> list[Leaf] | None:
     """The conditions on one proposal line, or None if they aren't a flat AND / OR."""
-    text = re.split(r"\s+[—–]\s+|\s+-\s+(?=[^`]*$)", text, maxsplit=1)[0]
+    text = _NAMED_RE.split(text, maxsplit=1)[0]
     matches = list(_LEAF_RE.finditer(text))
     if not matches:
         return None
@@ -177,6 +184,20 @@ def understood(message: str) -> str | None:
     text = re.sub(r"[`*]", "", match[1]).strip() if match else ""
     text = re.sub(r"(?<=[.!?])\s+[^.!?]*:$", "", text).rstrip(":").strip()
     return text[:1].upper() + text[1:] or None
+
+
+def numbered_choices(message: str) -> list[tuple[int, str]]:
+    """The reply's numbered choices as (number, label), for a card when
+    change_view can't show them: the few words naming each choice after its
+    dash, or else its rule as written, without Markdown."""
+    found: dict[int, str] = {}
+    for number, text in _CHOICE_RE.findall(message):
+        rule, *named = _NAMED_RE.split(_PROPOSED_LABEL_RE.sub("", text), maxsplit=1)
+        words = re.sub(r"[`*]", "", named[0]).strip() if named else ""
+        label = words[:1].upper() + words[1:] or re.sub(r"[`*]", "", rule).strip()
+        if label:
+            found.setdefault(int(number), label)
+    return sorted(found.items())
 
 
 def _labels(scope: dict[str, Any]) -> dict[str, str]:

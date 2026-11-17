@@ -10,6 +10,7 @@ from src.agent.rule_view import (
     ChangeRow,
     Option,
     change_view,
+    numbered_choices,
     rule_lines,
     saved_change_view,
     understood,
@@ -157,6 +158,27 @@ def test_understood_reads_the_sentence_without_markdown(line, sentence):
 
 def test_understood_is_none_without_the_sentence():
     assert understood("Shall I change it?") is None
+
+
+def test_numbered_choices_are_named_by_the_words_after_their_dash():
+    reply = (
+        "**Please confirm:**\n"
+        "1. **Proposed rule:** `a` `lessThanInclusive` `60` AND (`b` `equal` `1` OR `c` `equal` `2`)"
+        " — 60 or less, if b is 1 or c is 2\n"
+        "2. **Proposed rule:** `a` `lessThan` `60` - less than 60\n\n"
+        "Reply with 1 or 2."
+    )
+
+    assert numbered_choices(reply) == [
+        (1, "60 or less, if b is 1 or c is 2"), (2, "Less than 60"),
+    ]
+
+
+def test_a_numbered_choice_without_words_is_named_by_its_rule():
+    reply = "1. **Proposed rule:** `a` `lessThan` `60`\n2. `a` `lessThan` `-5`"
+
+    # A dash inside a backticked value doesn't start the words.
+    assert numbered_choices(reply) == [(1, "a lessThan 60"), (2, "a lessThan -5")]
 
 
 def test_saved_change_view_reads_the_signed_rules():

@@ -58,27 +58,71 @@ def _button(
     return [button, {"id": f"{button_id}_label", "component": "Text", "text": label}]
 
 
-def edit_question_surface(choices: list[int]) -> dict[str, Any]:
-    """The answer buttons for an edit's confirmation question.
+# The box under a card's choices when nothing more specific fits.
+OWN_ANSWER = "Or type your own answer"
 
-    One proposal (``choices`` empty or a single number) gets Yes / No;
-    numbered choices get one button per choice, sending its number, plus
-    No — "yes" alone doesn't say which choice.
+
+def _answer_field(placeholder: str) -> dict[str, Any]:
+    """The box to type your own answer. It writes what is typed to its path,
+    and its action sends that path as the next message."""
+    text = {"@path": "/reply/text"}
+    return {
+        "id": "answer", "component": "AskField", "placeholder": placeholder,
+        "value": text, "action": _sends("type_answer", text),
+    }
+
+
+def edit_question_surface() -> dict[str, Any]:
+    """Yes / No for an edit's one proposal that the change card can't show.
+
+    No box to type in: the chat box is there for anything else. Numbered
+    choices get choice_card_surface instead — "yes" alone doesn't say which.
     """
-    if len(choices) > 1:
-        buttons = [
-            component
-            for i, n in enumerate(choices)
-            for component in _button(
-                f"choice_{n}", f"Use choice {n}", "pick_choice", str(n),
-                variant="primary" if i == 0 else None,
-            )
-        ]
-    else:
-        buttons = _button("yes", "Yes, change it", "confirm_edit", "yes", variant="primary")
+    buttons = _button("yes", "Yes, change it", "confirm_edit", "yes", variant="primary")
     buttons += _button("no", "No", "reject_edit", "no")
     button_ids = [c["id"] for c in buttons if c["component"] == "Button"]
     return _surface([{"id": "root", "component": "Row", "children": button_ids}, *buttons])
+
+
+def choice_card_surface(
+    choices: list[tuple[int, str]],
+    summary: str | None,
+    scope: dict[str, Any],
+    check_name: str | None,
+) -> dict[str, Any]:
+    """Numbered choices the change card can't show exactly, as a card: the
+    reply's question, the rule as it is now when it reads in plain words,
+    one row per choice with the words naming it, a box to type your own
+    answer and "Keep the current rule".
+
+    A row sends its number and Keep sends "no" — the same answers the
+    approval check reads when the user types them.
+    """
+    current = rule_lines(scope.get("current_rule") or "", scope) or []
+    lines = [_rule_line(i, label, value) for i, (label, value) in enumerate(current)]
+    options = [
+        {
+            "id": f"option_{n}", "component": "AskOption", "badge": str(n),
+            "label": _words(label, 120), "action": _sends("pick_choice", str(n)),
+        }
+        for n, label in choices
+    ]
+    answer = _answer_field(OWN_ANSWER)
+    keep = _button("no", "Keep the current rule", "reject_edit", "no", variant="borderless")
+    card: dict[str, Any] = {
+        "id": "root",
+        "component": "AskCard",
+        "title": "Proposed change",
+        "summary": summary or "Which of these do you want?",
+        "current": [line["id"] for line in lines],
+        "editors": [],
+        "options": [option["id"] for option in options],
+        "answer": [answer["id"]],
+        "footer": [keep[0]["id"]],
+    }
+    if check_name:
+        card["subtitle"] = check_name
+    return _surface([card, *lines, *options, answer, *keep])
 
 
 def _surface(components: list[dict[str, Any]], kind: str = "edit-question") -> dict[str, Any]:
@@ -102,7 +146,8 @@ def change_card_surface(view: ChangeView, check_name: str | None) -> dict[str, A
 
     One proposal gets Yes / No. Numbered choices get a small OptionTile
     each, sending its number, next to "Keep the current rule" (sends "no")
-    — the same answers the approval check reads when the user types them.
+    — the same answers the approval check reads when the user types them —
+    and a box under them to type your own answer.
     Only clear choices come here (``ChangeView.clear``).
     """
     lines = [_rule_line(i, label, value) for i, (label, value) in enumerate(view.current)]
@@ -120,10 +165,12 @@ def change_card_surface(view: ChangeView, check_name: str | None) -> dict[str, A
         }
         for option in view.options
     ]
+    answer: list[dict[str, Any]] = []
     if tiles:
         buttons = _button(
             "no", "Keep the current rule", "reject_edit", "no", variant="borderless",
         )
+        answer = [_answer_field(OWN_ANSWER)]
     else:
         buttons = _button("yes", "Yes, change it", "confirm_edit", "yes", variant="primary")
         buttons += _button("no", "No", "reject_edit", "no")
@@ -136,11 +183,13 @@ def change_card_surface(view: ChangeView, check_name: str | None) -> dict[str, A
         "changes": [change["id"] for change in changes],
         "footer": [t["id"] for t in tiles] + [c["id"] for c in buttons if c["component"] == "Button"],
     }
+    if answer:
+        card["answer"] = [field["id"] for field in answer]
     if check_name:
         card["subtitle"] = check_name
     if view.summary:
         card["summary"] = view.summary
-    return _surface([card, *lines, *changes, *tiles, *buttons])
+    return _surface([card, *lines, *changes, *tiles, *buttons, *answer])
 
 
 def _rule_line(i: int, label: str, value: str) -> dict[str, Any]:
@@ -201,10 +250,12 @@ def _pick(component: str, i: int, pick: Pick, kind: str) -> dict[str, Any]:
 
 def notice_card_surface(view: NoticeView) -> dict[str, Any]:
     """A reply that drafts no rule, as a card: what's wrong in one sentence
-    and clear answers to click. A click sends the answer as the next message.
+    and clear answers to click, with a box to type your own when the view
+    asks for one. A click or a typed answer is sent as the next message.
     """
     picks = [_pick("PickRow", i, p, "pick") for i, p in enumerate(view.picks)]
     chips = [_pick("PickChip", i, p, "chip") for i, p in enumerate(view.chips)]
+    answer = [_answer_field(view.ask)] if view.ask else []
     buttons: list[dict[str, Any]] = []
     for i, pick in enumerate(view.buttons):
         buttons += _button(
@@ -219,6 +270,7 @@ def notice_card_surface(view: NoticeView) -> dict[str, Any]:
         "summary": view.summary,
         "picks": [p["id"] for p in picks],
         "chips": [c["id"] for c in chips],
+        "answer": [a["id"] for a in answer],
         "footer": [b["id"] for b in buttons if b["component"] == "Button"],
     }
     for key, value in (
@@ -229,7 +281,7 @@ def notice_card_surface(view: NoticeView) -> dict[str, Any]:
     ):
         if value:
             card[key] = value
-    return _surface([card, *picks, *chips, *buttons], kind="notice")
+    return _surface([card, *picks, *chips, *answer, *buttons], kind="notice")
 
 
 def _sends(name: str, user_message: str | dict[str, str]) -> dict[str, Any]:
@@ -293,14 +345,7 @@ def ask_card_surface(view: AskView, check_name: str | None) -> dict[str, Any]:
     lines = [_rule_line(i, label, value) for i, (label, value) in enumerate(view.current)]
     editors = [_editor(i, editor) for i, editor in enumerate(view.editors)]
     options = [_ask_option(option) for option in view.options]
-    text = {"@path": "/reply/text"}
-    answer = {
-        "id": "answer",
-        "component": "AskField",
-        "placeholder": view.placeholder,
-        "value": text,
-        "action": _sends("type_answer", text),
-    }
+    answer = _answer_field(view.placeholder)
     keep = _button("keep", view.keep, "keep_rule", KEEP_MESSAGE, variant="borderless")
     card: dict[str, Any] = {
         "id": "root",
@@ -340,8 +385,9 @@ def reply_card_surface(raw: dict[str, Any] | None, check_name: str | None) -> di
     it has no title or summary (the reply then gets the message card).
 
     The model never writes A2UI: it fills ``ReplyCard`` and code builds the
-    components, in plain text and within limits. A choice only sends its
-    sentence as the next message, so _edit_phase still decides what it does.
+    components, in plain text and within limits. A choice or a typed answer
+    is only sent as the next message, so _edit_phase still decides what it
+    does.
     """
     try:
         card = ReplyCard.model_validate(raw or {})
@@ -377,13 +423,10 @@ def reply_card_surface(raw: dict[str, Any] | None, check_name: str | None) -> di
             [c for c in card.choices if c.label.strip() and c.message.strip()][:_MAX_CHOICES],
         )
     ]
-    answer: list[dict[str, Any]] = []
-    if card.ask and card.ask.strip():
-        text = {"@path": "/reply/text"}
-        answer = [{
-            "id": "answer", "component": "AskField", "placeholder": _words(card.ask, 80),
-            "value": text, "action": _sends("type_answer", text),
-        }]
+    # Choices always come with a box to type your own answer; the model's
+    # ``ask`` words it, or adds the box to a question without choices.
+    ask = _words(card.ask, 80)
+    answer = [_answer_field(ask or OWN_ANSWER)] if ask or choices else []
 
     root: dict[str, Any] = {
         "id": "root",

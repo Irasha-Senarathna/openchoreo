@@ -60,6 +60,8 @@ class NoticeView:
     chips: list[Pick] = field(default_factory=list)
     buttons: list[Pick] = field(default_factory=list)
     note: str | None = None
+    # Placeholder of a box to type your own answer; None for no box.
+    ask: str | None = None
 
 
 def _facts(scope: dict[str, Any]) -> set[str]:
@@ -118,7 +120,7 @@ def _no_fact(message: str, scope: dict[str, Any]) -> NoticeView | None:
         picks=picks[:_MAX_PICKS],
         chips_label="Or did you mean" if chips else None,
         chips=chips[:3],
-        note="Or describe a different check in the chat.",
+        ask="Or describe a different check",
     )
 
 
@@ -168,7 +170,7 @@ def _which_value(message: str, scope: dict[str, Any]) -> NoticeView | None:
         summary=f"{label} can be {listed}." if values else f"Which {label.lower()} should pass?",
         chips_label="Pick one",
         chips=chips,
-        note="Or say something else in the chat.",
+        ask="Or type another value",
     )
 
 
