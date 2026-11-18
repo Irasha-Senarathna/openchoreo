@@ -433,6 +433,10 @@ def test_a_new_check_without_a_rule_in_mind_is_guided_step_by_step():
     assert "**Guide a user who has no rule in mind yet, one step at a time.**" in new_check
     assert "don't draft a check and don't list the facts" in new_check
     assert "gets the draft at once — skip the guidance" in new_check
+    # The areas they can cover, then several checks for the one picked, none singled out.
+    assert '"Security areas you can check"' in new_check
+    assert '"Checks you could write"' in new_check
+    assert "don't recommend, single out or explain only one" in new_check
 
     editing = _render(
         available_fact_retrievers=_RETRIEVERS, check_id="abc-123", current_rule=_RULE,

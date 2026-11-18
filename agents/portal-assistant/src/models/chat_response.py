@@ -1,7 +1,9 @@
 # Copyright 2026 The OpenChoreo Authors
 # SPDX-License-Identifier: Apache-2.0
 
-from pydantic import Field
+from typing import Any
+
+from pydantic import Field, model_validator
 
 from common.models.base import BaseModel
 
@@ -28,24 +30,36 @@ class ChatResponse(BaseModel):
 # reply: code checks the card before it is shown (src/agent/a2ui.py).
 
 
-class CardLine(BaseModel):
+class _CardPart(BaseModel):
+    """A part of the card: a field the model sent as null gets its default
+    (the model often writes ``"sections": null`` for none)."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _null_is_default(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            return {key: value for key, value in data.items() if value is not None}
+        return data
+
+
+class CardLine(_CardPart):
     label: str = Field(default="", description="What the line is about, in plain words.")
     value: str = Field(default="", description="Its value in plain words, e.g. '2 or more'.")
 
 
-class CardSection(BaseModel):
+class CardSection(_CardPart):
     label: str = Field(default="", description="A short heading, e.g. 'Facts it uses'.")
     lines: list[CardLine] = Field(default_factory=list)
 
 
-class CardChoice(BaseModel):
+class CardChoice(_CardPart):
     label: str = Field(default="", description="What the button shows: a few words.")
     message: str = Field(
         default="", description="The full sentence sent as the user's reply when clicked.",
     )
 
 
-class ReplyCard(BaseModel):
+class ReplyCard(_CardPart):
     """How the portal shows a check authoring reply that has no rule block.
     It is shown instead of ``message``, so it must say everything the user
     needs. Plain words only: no fact names, operators, backticks or Markdown."""

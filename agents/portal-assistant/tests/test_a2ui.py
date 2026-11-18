@@ -659,3 +659,18 @@ def test_reply_card_choices_say_what_they_send():
         "Require branch protection", "Require 2 approving reviews",
     ]
     assert "multi" not in components["root"]
+
+
+def test_a_reply_card_with_null_parts_is_still_shown():
+    # The model often writes null for a list it leaves empty.
+    card = {
+        "title": "Start a security check", "summary": "Which area?", "sections": None,
+        "choices": [{"label": "Code access", "message": "I want a check about code access"}],
+        "ask": None,
+    }
+
+    components = _components(reply_card_surface(card, None))
+
+    assert components["root"]["component"] == "ReplyCard"
+    assert components["root"]["sections"] == []
+    assert [components[i]["label"] for i in components["root"]["choices"]] == ["Code access"]
