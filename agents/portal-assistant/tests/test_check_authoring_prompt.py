@@ -415,3 +415,11 @@ def test_an_added_condition_keeps_the_others_and_is_confirmed():
     )
     assert "keep **every** condition of the current rule exactly as it is" in prompt
     assert "Ask one question that names both" in prompt
+
+
+def test_ideas_or_an_explanation_come_before_any_change():
+    prompt = _render(
+        available_fact_retrievers=_RETRIEVERS, check_id="abc-123", current_rule=_RULE,
+    )
+    assert "**Ideas or an explanation first.**" in prompt
+    assert "don't propose a change yet" in prompt

@@ -188,6 +188,25 @@ _KEEP_CONDITIONS_NOTE = (
 )
 
 
+# A message that asks for ideas or an explanation, not for a change.
+_DISCUSS_RE = re.compile(
+    r"\b(?:suggest\w*|ideas?|improve\w*|recommend\w*|explain\w*|what does|what do|"
+    r"what is|what are|how does|how do|why|tell me about)\b",
+    re.IGNORECASE,
+)
+_DISCUSS_NOTE = (
+    "[Automatic note — not written by the user] This message asks for ideas or an "
+    "explanation, not for a change. Answer it in plain words and don't propose or write a "
+    "rule yet; put the most useful next changes in card.choices, each a full request the "
+    "user could send."
+)
+
+
+def _asks_for_ideas(text: str) -> bool:
+    """Whether the user's message asks for ideas or an explanation."""
+    return bool(_DISCUSS_RE.search(text))
+
+
 def _asks_to_add(text: str) -> bool:
     """Whether the user's message adds a condition ("add …", "… too") rather
     than replacing or removing one."""
@@ -258,7 +277,11 @@ def _unsaved_rule_reply(
 
 
 def _edit_phase(messages: list[dict[str, str]], scope: dict[str, Any] | None) -> str | None:
-    """``"apply"`` (Step 2), ``"propose"`` (Step 1), ``"test"`` or None (not an edit).
+    """``"apply"`` (Step 2), ``"propose"`` (Step 1), ``"test"``, ``"discuss"`` or None (not an edit).
+
+    In an edit chat, a message that asks for ideas or an explanation is
+    ``"discuss"``: no tools, no change proposed, and the reply is the model's
+    own card with its answer and suggested changes.
 
     A message that only asks to test on a component is ``"test"`` in an edit
     chat, or in a new check's chat once a check is drafted: the model gets
@@ -280,6 +303,9 @@ def _edit_phase(messages: list[dict[str, str]], scope: dict[str, Any] | None) ->
         return "test"
     if not _edits_saved_rule(scope):
         return None
+    if _asks_for_ideas(latest.get("content") or ""):
+        logger.info("Edit phase: discuss")
+        return "discuss"
     previous = next((m for m in reversed(messages) if m.get("role") == "assistant"), None)
     if previous is None:
         reason = "first message"
@@ -364,6 +390,8 @@ async def stream_chat(
         stamped_messages = _add_note(stamped_messages, _NOT_APPROVED_NOTE)
     elif edit_phase == "test":
         stamped_messages = _add_note(stamped_messages, _TEST_NOTE)
+    elif edit_phase == "discuss":
+        stamped_messages = _add_note(stamped_messages, _DISCUSS_NOTE)
 
     async with _get_semaphore():
         try:
@@ -516,7 +544,7 @@ async def stream_chat(
             tested_reply = (
                 _unsaved_rule_reply(messages, scope) if edit_phase == "test" and dry_runs else None
             )
-            if edit_phase not in ("propose", "test"):
+            if edit_phase not in ("propose", "test", "discuss"):
                 confirmation = await build_confirmation(
                     message, scope, user_sub=user_sub, backstage_token=backstage_token,
                 )
@@ -529,8 +557,10 @@ async def stream_chat(
                 if RULE_FENCE_RE.search(message):
                     logger.info(
                         "No confirm card: %s",
-                        "the message only asks for a test" if edit_phase == "test"
-                        else "the edit isn't approved yet (Step 1)",
+                        {
+                            "test": "the message only asks for a test",
+                            "discuss": "the message asks for ideas or an explanation",
+                        }.get(edit_phase or "", "the edit isn't approved yet (Step 1)"),
                     )
             # The card's own validation found problems (e.g. the model
             # skipped validate_check): one round for the model to fix them.
@@ -596,6 +626,10 @@ async def stream_chat(
                     surface = notice_card_surface(problem_view(failed))
                 elif notice:
                     surface = notice_card_surface(notice)
+                elif edit_phase == "discuss":
+                    # Its answer and suggestions are the model's own card
+                    # (below): a change card or form would hide them.
+                    pass
                 elif edit_phase == "propose" and _proposes_rule(message):
                     view = change_view(message, scope or {})
                     if view and view.clear:
@@ -946,6 +980,7 @@ _WRITING_LABELS = {
     "propose": "Working out the change",
     "apply": "Writing the change",
     "test": "Writing up the test",
+    "discuss": "Writing the answer",
 }
 
 

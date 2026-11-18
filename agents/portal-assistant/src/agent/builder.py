@@ -405,10 +405,11 @@ async def _build_agent(
         # LoopGuard short-circuit. Once a dry-run has answered, it takes the
         # tools away so the model must reply instead of looping. On an edit
         # message the user hasn't approved it gives no tools at all, so the
-        # reply is the Step 1 confirmation; on one that only asks for a test,
-        # only dry_run_check.
+        # reply is the Step 1 confirmation (and none for one that asks for
+        # ideas); on one that only asks for a test, only dry_run_check.
         middleware.insert(0, DryRunStopMiddleware(
-            tools_allowed=edit_phase != "propose", dry_run_only=edit_phase == "test",
+            tools_allowed=edit_phase not in ("propose", "discuss"),
+            dry_run_only=edit_phase == "test",
         ))
     model = get_model()
     middleware.append(SummarizationMiddleware(model=model, trigger=("fraction", 0.8)))

@@ -150,9 +150,14 @@ def edit_view(scope: dict[str, Any], summary: str | None) -> AskView | None:
     )
 
 
+# A list item: "- …", "* …", "1. …". A reply that lists ideas or options the
+# form can't show keeps its own card, so they aren't hidden.
+_LIST_ITEM_RE = re.compile(r"^[ \t]*(?:[-*•]|\d+[.)])[ \t]+\S", re.MULTILINE)
+
+
 def _open_question(message: str, scope: dict[str, Any]) -> AskView | None:
     said = understood(message)
-    if not said or "?" not in message:
+    if not said or "?" not in message or _LIST_ITEM_RE.search(message):
         return None
     return edit_view(scope, said)
 

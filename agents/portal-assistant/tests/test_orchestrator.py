@@ -285,10 +285,23 @@ def test_approvals_of_a_single_proposal(answer):
 
 
 @pytest.mark.parametrize("answer", [
-    "yes change to 70", "make it 90", "2", "must be private", "60", "what does this check do?",
+    "yes change to 70", "make it 90", "2", "must be private", "60",
     "yesterday's pushes", "no", "",
 ])
 def test_non_approvals_of_a_single_proposal(answer):
+    assert _phase(_STEP1, answer) == "propose"
+
+
+@pytest.mark.parametrize("answer", [
+    "what does this check do?", "Suggest ways to improve this check",
+    "Explain what this check tests", "any ideas to make it better?", "why 60?",
+])
+def test_a_request_for_ideas_or_an_explanation_is_no_change(answer):
+    assert _phase(_STEP1, answer) == "discuss"
+
+
+@pytest.mark.parametrize("answer", ["Make this check stricter", "add repo must be private too"])
+def test_a_change_request_is_still_a_change(answer):
     assert _phase(_STEP1, answer) == "propose"
 
 
@@ -1553,3 +1566,53 @@ async def test_a_replacement_the_user_asked_for_is_left_alone(monkeypatch):
 
     assert agent.calls == []
     assert _done_message(events) == _ONLY_PRIVATE
+
+
+# ── Ideas or an explanation in an edit chat ──────────────────────────
+
+_IDEAS = (
+    "This check only asks for branch protection, so a branch with no reviews still passes. "
+    "Two ways to make it stronger:\n"
+    "1. **Proposed rule:** `githubBranchProtected` `equal` `true` AND "
+    "`githubRequiredApprovingReviewCount` `greaterThanInclusive` `2`\n"
+    "2. **Proposed rule:** `githubBranchProtected` `equal` `true` AND "
+    "`githubRequiredStatusChecks` `equal` `true`\n\nWhich would you like?"
+)
+_IDEAS_CARD = {
+    "title": "Ways to improve this check",
+    "summary": "It only asks for branch protection, so a branch with no reviews still passes.",
+    "choices": [
+        {"label": "Require 2 approvals", "message": "Also require 2 approving reviews"},
+        {"label": "Require status checks", "message": "Also require status checks"},
+    ],
+}
+
+
+async def test_suggestions_for_an_edit_keep_the_models_own_card(monkeypatch):
+    # The case from the live test: the suggestions were hidden behind the
+    # generic "What should change?" form.
+    seen = {}
+    chat = [{"role": "user", "content": "Suggest ways to improve this check"}]
+
+    events, built = await _turn(
+        monkeypatch, chat, _IDEAS, scope=_PROTECTED_SCOPE, seen=seen, card=_IDEAS_CARD,
+    )
+
+    assert seen["edit_phase"] == "discuss"
+    assert seen["messages"][-1]["content"].endswith(orchestrator._DISCUSS_NOTE)
+    assert built == [] and not _has_card(events)  # nothing to save yet
+    (event,) = _questions(events)
+    assert _components(event)[0]["component"] == "ReplyCard"
+    assert [
+        c["action"]["event"]["userMessage"] for c in _components(event) if c["component"] == "PickRow"
+    ] == ["Also require 2 approving reviews", "Also require status checks"]
+
+
+def test_an_ideas_turn_writes_the_answer():
+    assert orchestrator._writing_label("discuss", _EDIT_SCOPE) == "Writing the answer"
+
+
+@pytest.mark.parametrize("case_type", ["build_failure", "runtime_debug", None])
+def test_other_chats_get_no_ideas_phase(case_type):
+    chat = [{"role": "user", "content": "Why did it fail? Suggest a fix"}]
+    assert orchestrator._edit_phase(chat, {"case_type": case_type}) is None

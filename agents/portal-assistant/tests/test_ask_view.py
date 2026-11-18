@@ -139,3 +139,15 @@ def test_a_rule_that_can_not_be_shown_exactly_gets_no_open_question_card():
     nested = {"all": [{"any": [_RULE["all"][0], _RULE["all"][1]]}]}
 
     assert ask_view(_AFTER_NO, {**_SCOPE, "current_rule": json.dumps(nested)}) is None
+
+
+def test_an_open_question_that_lists_ideas_keeps_its_own_card():
+    # The form shows only the current rule's values: listed ideas would be
+    # hidden behind it.
+    ideas = (
+        "**What I understood:** You want ideas to make this check stronger.\n\n"
+        "- Also require status checks\n"
+        "- Also require signed commits\n\nWhich would you like?"
+    )
+
+    assert ask_view(ideas, _SCOPE) is None
