@@ -492,7 +492,8 @@ def test_the_reply_card_keeps_within_limits():
     assert len(root["title"]) == 80 and root["title"].endswith("…")
     assert len(root["sections"]) == 3
     assert all(len(components[i]["lines"]) == 8 for i in root["sections"])
-    assert len(root["choices"]) == 4
+    # Two suggestions at most; "Type your own" covers the rest.
+    assert len(root["choices"]) == 2
     # Choices always come with a box to type your own answer.
     (answer,) = [components[i] for i in root["answer"]]
     assert answer["placeholder"] == OWN_ANSWER
@@ -639,3 +640,30 @@ def test_a_result_with_no_facts_is_one_line():
     assert dry_run_note(DryRun(status="passed"), {}) == (
         "**Tested on the component: Passed.** the component meets this rule."
     )
+
+
+def test_reply_card_choices_can_be_picked_together_and_edited():
+    card = {
+        "title": "Which protections?", "summary": "Pick any.", "multi": True,
+        "choices": [
+            {"label": "Branch protected", "message": "Require branch protection"},
+            {"label": "2 approvals", "message": "Require 2 approving reviews"},
+        ],
+    }
+
+    components = _components(reply_card_surface(card, None))
+
+    assert components["root"]["multi"] is True
+    # Each choice says what it sends, for the ✎ that puts it in the message box.
+    assert [components[i]["text"] for i in components["root"]["choices"]] == [
+        "Require branch protection", "Require 2 approving reviews",
+    ]
+
+
+def test_one_choice_is_never_picked_together():
+    card = {
+        "title": "t", "summary": "s", "multi": True,
+        "choices": [{"label": "Only", "message": "Only one"}],
+    }
+
+    assert "multi" not in _components(reply_card_surface(card, None))["root"]

@@ -56,7 +56,13 @@ class ReplyCard(BaseModel):
     )
     sections: list[CardSection] = Field(default_factory=list, description="Up to 3.")
     choices: list[CardChoice] = Field(
-        default_factory=list, description="Up to 4 answers to click, when you ask the user to pick.",
+        default_factory=list,
+        description="Up to 2: the two most useful next steps or answers to click.",
+    )
+    multi: bool = Field(
+        default=False,
+        description="True only when the user may pick both choices at once; they are "
+        "then selected and sent together.",
     )
     ask: str | None = Field(
         default=None,

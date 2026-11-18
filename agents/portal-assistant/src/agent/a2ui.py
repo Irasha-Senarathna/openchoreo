@@ -244,6 +244,9 @@ def _pick(component: str, i: int, pick: Pick, kind: str) -> dict[str, Any]:
         "id": f"{kind}_{i}",
         "component": component,
         "label": pick.label,
+        # What a click sends, also for the portal to put in the message box
+        # for the user to change before sending.
+        "text": pick.message,
         "action": {"event": {"name": f"pick_{kind}", "userMessage": pick.message}},
     }
 
@@ -371,7 +374,8 @@ def message_card_surface(text: str) -> dict[str, Any]:
 
 
 # How much of the model's card is shown: enough for a reply, never a wall.
-_MAX_SECTIONS, _MAX_LINES, _MAX_CHOICES = 3, 8, 4
+# Two suggestions at most: the card always adds "Type your own" for the rest.
+_MAX_SECTIONS, _MAX_LINES, _MAX_CHOICES = 3, 8, 2
 
 
 def _words(text: str | None, limit: int) -> str:
@@ -437,6 +441,9 @@ def reply_card_surface(raw: dict[str, Any] | None, check_name: str | None) -> di
         "choices": [choice["id"] for choice in choices],
         "answer": [field["id"] for field in answer],
     }
+    if card.multi and len(choices) > 1:
+        # The user may pick several: they're selected, then sent together.
+        root["multi"] = True
     if check_name:
         root["subtitle"] = check_name
     return _surface([root, *sections, *lines, *choices, *answer], kind="reply")
