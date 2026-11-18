@@ -1646,7 +1646,8 @@ async def test_a_new_check_chat_opens_with_the_models_welcome(monkeypatch):
 
     events, built = await _turn(
         monkeypatch, [{"role": "user", "content": "Hi"}], "Welcome!",
-        scope={"case_type": "check_authoring", "welcome": True}, seen=seen, card=_WELCOME_CARD,
+        scope={"case_type": "check_authoring", "welcome": True, "experience": "beginner"},
+        seen=seen, card=_WELCOME_CARD,
     )
 
     assert seen["edit_phase"] == "welcome"  # no tools
@@ -1659,7 +1660,7 @@ async def test_a_new_check_chat_opens_with_the_models_welcome(monkeypatch):
 
 
 def test_an_edit_chat_welcome_is_about_the_check():
-    note = orchestrator._welcome_note(_EDIT_SCOPE)
+    note = orchestrator._welcome_note({**_EDIT_SCOPE, "experience": "intermediate"})
     assert "to change this check" in note
     assert "what this check checks now" in note
 
@@ -1694,7 +1695,7 @@ async def test_a_welcome_written_only_in_its_card_is_shown(monkeypatch):
     ("beginner", ['"How it works"', "What is a check?"]),
     ("intermediate", ['"What you can check"', "Repos must be private"]),
     ("expert", ['"Facts you can use"', "githubRequiredApprovingReviewCount >= 2"]),
-    (None, ["suits someone new"]),
+    (None, ['"Ways to work"', '"New to checks"', '"I know what I want"', '"Expert"']),
 ])
 def test_the_welcome_suits_the_users_experience(experience, words):
     # Each level gets its own card, not the same one in other words.
@@ -1740,7 +1741,7 @@ async def test_an_edit_chat_welcome_offers_the_three_options(monkeypatch):
     # Whatever the model suggests: the same three as the drawer's own welcome.
     events, _built = await _turn(
         monkeypatch, [{"role": "user", "content": "Hi"}], "Welcome!",
-        scope={**_EDIT_SCOPE, "welcome": True}, card=_WELCOME_CARD,
+        scope={**_EDIT_SCOPE, "welcome": True, "experience": "expert"}, card=_WELCOME_CARD,
     )
 
     (event,) = _questions(events)
@@ -1751,4 +1752,32 @@ async def test_an_edit_chat_welcome_offers_the_three_options(monkeypatch):
         "Make this check stricter or add a condition",
         "Suggest ways to improve this check",
     ]
-    assert "Leave `choices` empty" in orchestrator._welcome_note(_EDIT_SCOPE)
+    assert "Leave `choices` empty" in orchestrator._welcome_note(
+        {**_EDIT_SCOPE, "experience": "expert"},
+    )
+
+
+async def test_a_chat_opened_before_a_level_asks_how_to_work_in_the_models_words(monkeypatch):
+    card = {
+        "title": "Let's build a check", "summary": "Tell me a rule; I'll make it a check. How?",
+        "sections": [{"label": "Ways to work", "lines": [
+            {"label": "Expert", "value": "Name the facts, I'll keep up."},
+            {"label": "New to checks", "value": "We go step by step."},
+        ]}],
+        "choices": [{"label": "Ignored", "message": "Ignored"}],
+    }
+    events, _built = await _turn(
+        monkeypatch, [{"role": "user", "content": "Hi"}], "",
+        scope={"case_type": "check_authoring", "welcome": True}, card=card,
+    )
+
+    (event,) = _questions(events)
+    components = _components(event)
+    assert components[0]["title"] == "Let's build a check"
+    assert components[0]["choices"] == []  # the drawer's picker sets the level
+    # The levels are fixed, in order; the model only describes them.
+    assert [(c["label"], c["value"]) for c in components if c["component"] == "ReplyLine"] == [
+        ("New to checks", "We go step by step."),
+        ("I know what I want", ""),
+        ("Expert", "Name the facts, I'll keep up."),
+    ]

@@ -384,6 +384,46 @@ def _words(text: str | None, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
+# The levels a check authoring user picks from, in the drawer's order and
+# words (EXPERIENCE_LEVELS in ExperiencePicker.tsx).
+LEVEL_LABELS = ("New to checks", "I know what I want", "Expert")
+
+
+def level_card_surface(raw: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The opening of a check authoring chat that asks how the user wants to
+    work, in the model's words: its title and summary, and one line per
+    level with the model's description of it. The levels themselves are set
+    by code; the drawer draws them as its level picker, so a pick sets the
+    level instead of sending a message. None without a title or summary."""
+    try:
+        card = ReplyCard.model_validate(raw or {})
+    except ValidationError:
+        return None
+    title, summary = _words(card.title, 80), _words(card.summary, 400)
+    if not title or not summary:
+        return None
+    written = {
+        line.label.strip().lower(): _words(line.value, 100)
+        for section in card.sections for line in section.lines
+    }
+    lines = [
+        {
+            "id": f"level_{i}", "component": "ReplyLine", "label": label,
+            "value": written.get(label.lower(), ""),
+        }
+        for i, label in enumerate(LEVEL_LABELS)
+    ]
+    root = {
+        "id": "root", "component": "ReplyCard", "title": title, "summary": summary,
+        "sections": ["levels"], "choices": [], "answer": [],
+    }
+    section = {
+        "id": "levels", "component": "ReplySection", "label": "Ways to work",
+        "lines": [line["id"] for line in lines],
+    }
+    return _surface([root, section, *lines], kind="levels")
+
+
 def reply_card_surface(
     raw: dict[str, Any] | None,
     check_name: str | None,

@@ -37,6 +37,7 @@ from src.agent.a2ui import (
     dry_run_note,
     dry_run_result_event,
     edit_question_surface,
+    level_card_surface,
     message_card_surface,
     notice_card_surface,
     reply_card_surface,
@@ -229,9 +230,6 @@ _WELCOME_LEVELS = {
         "Fact names are fine in this card."
     ),
 }
-_WELCOME_LEVEL_DEFAULT = (
-    "Keep it short, so it suits someone new without slowing down someone who knows checks."
-)
 
 # The first steps a new check's welcome offers, by experience.
 _WELCOME_FIRST_STEPS = {
@@ -248,17 +246,35 @@ _WELCOME_FIRST_STEPS = {
         "\"githubRequiredApprovingReviewCount >= 2\")"
     ),
 }
-_WELCOME_FIRST_STEPS_DEFAULT = (
-    "one that guides someone new (e.g. \"Help me write a security check\") and one "
-    "concrete check someone who knows what they want could send (e.g. \"Repos must "
-    "be private\")"
+
+
+# A check authoring chat opened before the user said how much they know:
+# the opening asks how they want to work, in the model's own words.
+_LEVELS_NOTE = (
+    "[Automatic note — not written by the user] The user just opened the check "
+    "assistant{editing} and hasn't said yet how much they know about checks. Write a "
+    "short, warm and creative opening in `card`, and the same words in `message`. "
+    "`title`: 3-6 inviting words, in your own wording (not \"How would you like to "
+    "work?\"). `summary`: one or two lively sentences on what you will do together — "
+    "turn a rule in plain words into a check{about} — ending with a question on how "
+    "they would like to work. Then one section labelled \"Ways to work\" with exactly "
+    "three lines, `label` exactly \"New to checks\", \"I know what I want\" and "
+    "\"Expert\", each `value` one short, friendly sentence (under 12 words) in the user's "
+    "voice, saying what they want from you that way (e.g. \"Walk me through it, with "
+    "examples\"). Offer nothing beyond these three ways. No choices, no rule block, no "
+    "fact names."
 )
 
 
 def _welcome_note(scope: dict[str, Any]) -> str:
     """What the model is asked for when a check authoring chat opens."""
     experience = scope.get("experience") or ""
-    level = _WELCOME_LEVELS.get(experience, _WELCOME_LEVEL_DEFAULT)
+    if not experience:
+        return _LEVELS_NOTE.format(
+            editing=" to change this check" if scope.get("check_id") else "",
+            about=", starting from this check" if scope.get("check_id") else "",
+        )
+    level = _WELCOME_LEVELS[experience]
     if scope.get("check_id"):
         return _WELCOME_NOTE.format(
             editing=" to change this check",
@@ -272,7 +288,7 @@ def _welcome_note(scope: dict[str, Any]) -> str:
         level=level,
         first_steps=(
             "Offer the two most useful first steps as `choices`: "
-            f"{_WELCOME_FIRST_STEPS.get(experience, _WELCOME_FIRST_STEPS_DEFAULT)}."
+            f"{_WELCOME_FIRST_STEPS[experience]}."
         ),
     )
 
@@ -794,6 +810,10 @@ async def stream_chat(
                 # Any other check authoring reply without a rule: the card
                 # the model filled, or else its text in a card, so every
                 # reply looks the same.
+                if surface is None and edit_phase == "welcome" and not (scope or {}).get(
+                    "experience",
+                ):
+                    surface = level_card_surface(card)
                 if surface is None:
                     surface = reply_card_surface(
                         card, check_name,
