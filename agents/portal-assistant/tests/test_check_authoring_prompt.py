@@ -425,3 +425,15 @@ def test_ideas_or_an_explanation_come_before_any_change():
     )
     assert "**Ideas or an explanation first.**" in prompt
     assert "don't propose a change yet" in prompt
+
+
+def test_a_new_check_without_a_rule_in_mind_is_guided_step_by_step():
+    new_check = _render(available_fact_retrievers=_RETRIEVERS)
+    assert "**Guide a user who has no rule in mind yet, one step at a time.**" in new_check
+    assert "don't draft a check and don't list the facts" in new_check
+    assert "gets the draft at once — skip the guidance" in new_check
+
+    editing = _render(
+        available_fact_retrievers=_RETRIEVERS, check_id="abc-123", current_rule=_RULE,
+    )
+    assert "Guide a user who has no rule in mind yet" not in editing

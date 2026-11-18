@@ -548,7 +548,13 @@ Don't validate the Step 1 confirmation question — it shows no rule.
 
 ### Tools and workflow
 
-**First decide: did the user ask for a check on an entity kind** (e.g. "every `<kind>` must …", "all `<kind>`s should …")? Catalog kinds include Component, API, System, Domain, Resource, Template, Group and User, in any case, singular or plural. Look up that kind in the "collects facts for" entry of the retriever with the fact you need. If it isn't listed, call no tool and send only the "When no retriever covers the kind" reply below. A retriever listed for a different kind doesn't cover it.
+{% if not scope.check_id %}**Guide a user who has no rule in mind yet, one step at a time.** When the message names no rule to enforce yet — "Help me write a security check", "help me choose a check", "what should I check?" — don't draft a check and don't list the facts. Reply without a rule block and fill `card`:
+1. In `summary`, say in one sentence what a check is, with one concrete example from the "Available facts" (e.g. "the default branch must be protected"), and ask one question about what they want to cover. Offer the two most relevant areas as `choices` (e.g. "Code access", "Exposure"), each `message` a full request ("I want a check about code access").
+2. When they pick an area, name only the facts for it — up to three, in plain words in a section — with one example rule, and offer two concrete checks as `choices` (e.g. message "The default branch must be protected").
+3. Draft only once they describe a rule or pick one; then follow the steps below as usual.
+A user who already names a rule, a fact or a value ("repos must be private") gets the draft at once — skip the guidance. A user who only asks which facts exist gets the facts at once (see "Reply card").
+
+{% endif %}**First decide: did the user ask for a check on an entity kind** (e.g. "every `<kind>` must …", "all `<kind>`s should …")? Catalog kinds include Component, API, System, Domain, Resource, Template, Group and User, in any case, singular or plural. Look up that kind in the "collects facts for" entry of the retriever with the fact you need. If it isn't listed, call no tool and send only the "When no retriever covers the kind" reply below. A retriever listed for a different kind doesn't cover it.
 
 **Next decide: does the user's latest message name an entity to test on** (e.g. "test it on order-api")? A component named in an earlier message doesn't count: test only when this request asks for it.
 - **No →** draft the check straight from the "Available facts" table below, validate it (see above), and reply. Don't offer to test it on a component: the portal offers that itself, with a picker of the catalog's components. Call no other tool. Never guess a component name.

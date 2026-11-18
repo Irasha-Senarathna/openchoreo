@@ -416,7 +416,10 @@ async def stream_chat(
             tool_errors: list[ToolError] = []
             async for ev in _yield_chunks(
                 agent, stamped_messages, parser, stream_text=stream_text, dry_runs=dry_runs,
-                scope=scope, writing_label=_writing_label(edit_phase, scope),
+                scope=scope,
+                writing_label=_writing_label(
+                    edit_phase, scope, (messages[-1].get("content") or "") if messages else "",
+                ),
                 tool_errors=tool_errors,
             ):
                 yield ev
@@ -984,13 +987,23 @@ _WRITING_LABELS = {
 }
 
 
-def _writing_label(edit_phase: str | None, scope: dict[str, Any] | None) -> str:
+# A new check's message that asks for help or a question, not for a rule:
+# the reply guides instead of drafting (see the prompt's guidance).
+_GUIDE_RE = re.compile(r"\bhelp me\b|\bwhich\b|\bchoose\b|\?\s*$", re.IGNORECASE)
+
+
+def _writing_label(
+    edit_phase: str | None, scope: dict[str, Any] | None, latest: str = "",
+) -> str:
     """What the drawer says while the model writes the reply: the step of an
-    edit or a test, drafting a new check, or else just writing the reply."""
+    edit or a test, drafting a new check (or answering, when the ``latest``
+    message asks for help), or else just writing the reply."""
     if edit_phase in _WRITING_LABELS:
         return _WRITING_LABELS[edit_phase]
     scope = scope or {}
     if scope.get("case_type") == "check_authoring" and not scope.get("check_id"):
+        if _asks_for_ideas(latest) or _GUIDE_RE.search(latest):
+            return _WRITING_LABELS["discuss"]
         return "Drafting the check"
     return _WRITING_LABEL
 

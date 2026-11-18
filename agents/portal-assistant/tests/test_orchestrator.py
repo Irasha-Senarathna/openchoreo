@@ -1616,3 +1616,12 @@ def test_an_ideas_turn_writes_the_answer():
 def test_other_chats_get_no_ideas_phase(case_type):
     chat = [{"role": "user", "content": "Why did it fail? Suggest a fix"}]
     assert orchestrator._edit_phase(chat, {"case_type": case_type}) is None
+
+
+@pytest.mark.parametrize(("latest", "label"), [
+    ("Help me write a security check", "Writing the answer"),
+    ("Which facts can I use?", "Writing the answer"),
+    ("Repos must be private", "Drafting the check"),
+])
+def test_a_new_check_turn_is_named_by_what_it_asks(latest, label):
+    assert orchestrator._writing_label(None, {"case_type": "check_authoring"}, latest) == label
