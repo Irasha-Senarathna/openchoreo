@@ -1672,3 +1672,17 @@ async def test_other_chats_ignore_the_welcome_flag(monkeypatch):
 
     assert seen["edit_phase"] is None
     assert seen["messages"][-1]["content"].endswith("Hi")
+
+
+async def test_a_welcome_written_only_in_its_card_is_shown(monkeypatch):
+    # The model often leaves `message` empty when the note says "in `card`".
+    events, _built = await _turn(
+        monkeypatch, [{"role": "user", "content": "Hi"}], "",
+        scope={"case_type": "check_authoring", "welcome": True}, card=_WELCOME_CARD,
+    )
+
+    assert not any('"type": "error"' in ev for ev in events)
+    (event,) = _questions(events)
+    assert _components(event)[0]["title"] == "I can help you write checks"
+    done = json.loads(events[-1])
+    assert done["type"] == "done" and done["message"].startswith("I can help you write checks")

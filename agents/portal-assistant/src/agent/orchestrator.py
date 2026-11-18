@@ -191,7 +191,7 @@ _KEEP_CONDITIONS_NOTE = (
 # The welcome of a check authoring chat, asked for when it opens.
 _WELCOME_NOTE = (
     "[Automatic note — not written by the user] The user just opened the check "
-    "assistant{editing}. Write the welcome in `card`: one or two friendly sentences on "
+    "assistant{editing}. Write the welcome in `card`, and the same words in `message`: one or two friendly sentences on "
     "what you can do here — draft a check from plain words, find the right fact, test it "
     "on a component, then save it as a draft or publish it{about}. Keep it short, so it "
     "suits someone new without slowing down someone who knows checks. Offer the two most "
@@ -486,6 +486,20 @@ async def stream_chat(
                     _FIX_PROMPT_MAX_CHARS, len(fix_prompt),
                 )
                 fix_prompt = fix_prompt[:_FIX_PROMPT_MAX_CHARS]
+
+            # A check authoring reply the model wrote only in its card (the
+            # welcome often is): the card is the reply, so its words stand in
+            # for the empty message instead of failing the turn.
+            if (
+                not parser.message
+                and card
+                and (scope or {}).get("case_type") == "check_authoring"
+            ):
+                words = " ".join(
+                    filter(None, [card.get("title"), card.get("summary")]),
+                ).strip()
+                if words:
+                    parser.set_message(words)
 
             # Post-stream recovery: ProviderStrategy is expected to fill
             # ``parser.message`` from streamed text (or, on rare fallback,
