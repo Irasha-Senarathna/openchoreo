@@ -1418,12 +1418,13 @@ class _StepsAgent:
                 ]), {}
 
 
-async def _labels(steps, *, stream_text):
+async def _labels(steps, *, stream_text, writing_label=None):
     """The working labels a turn sends, in order."""
     events = [
         json.loads(ev)
         async for ev in orchestrator._yield_chunks(
             _StepsAgent(steps), [], ChatResponseParser(), stream_text=stream_text,
+            writing_label=writing_label,
         )
     ]
     return [ev["activeForm"] for ev in events if ev["type"] == "tool_call"]
@@ -1823,3 +1824,18 @@ async def test_the_level_message_reaches_the_welcome_note(monkeypatch):
 
     (note,) = seen["messages"]
     assert note["content"].endswith(f'They said: "{level}"')
+
+
+
+async def test_a_reply_says_it_drafts_a_check_only_after_checking_a_rule():
+    # A question in a new check chat ("Help me create a check using specific
+    # facts") is answered, not drafted: no rule was checked.
+    answered = [("text", _ANSWER)]
+    drafted = [("tool", "validate_check"), ("text", _ANSWER)]
+
+    assert await _labels(answered, stream_text=False, writing_label="Drafting the check") == [
+        "Writing the answer",
+    ]
+    assert await _labels(drafted, stream_text=False, writing_label="Drafting the check") == [
+        "Checking the rule", "Drafting the check",
+    ]

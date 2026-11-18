@@ -962,6 +962,8 @@ async def _yield_chunks(
     # A held-back reply shows nothing while the model writes it, so the
     # drawer is told when that starts — again if a tool ran in between.
     writing = False
+    # Whether this turn checked a rule (see _DRAFTING_LABEL).
+    checked_rule = False
 
     try:
         async for chunk, _ in agent.astream(
@@ -1024,6 +1026,8 @@ async def _yield_chunks(
                         # tool_call event — it isn't a real read tool the
                         # user should see in the working indicator.
                         writing = False
+                        if tool_name in _RULE_TOOLS:
+                            checked_rule = True
                         yield _emit_event(
                             {
                                 "type": "tool_call",
@@ -1050,9 +1054,13 @@ async def _yield_chunks(
 
             if pushed and not stream_text and not writing:
                 writing = True
+                label = writing_label or _WRITING_LABEL
+                # A reply that drafts a check checks its rule first: without
+                # that, it answers a question, whatever the message said.
+                if label == _DRAFTING_LABEL and not checked_rule:
+                    label = _WRITING_LABELS["discuss"]
                 yield _emit_event({
-                    "type": "tool_call", "tool": "write_reply",
-                    "activeForm": writing_label or _WRITING_LABEL,
+                    "type": "tool_call", "tool": "write_reply", "activeForm": label,
                 })
 
             # One flush per outer chunk — keeps the event rate proportional
@@ -1149,6 +1157,10 @@ _TOOL_LABELS = {
     "get_check": "Looking at existing checks",
 }
 _WRITING_LABEL = "Writing the reply"
+# A new check's reply that drafts the rule; shown only when the turn checked
+# a rule (_RULE_TOOLS), so a question never says it drafts a check.
+_DRAFTING_LABEL = "Drafting the check"
+_RULE_TOOLS = frozenset({"validate_check", "dry_run_check"})
 # The last step of a held-back reply, by what the request is, so the drawer
 # shows the step the user asked for (see _writing_label).
 _WRITING_LABELS = {
@@ -1177,7 +1189,7 @@ def _writing_label(
     if scope.get("case_type") == "check_authoring" and not scope.get("check_id"):
         if _asks_for_ideas(latest) or _GUIDE_RE.search(latest):
             return _WRITING_LABELS["discuss"]
-        return "Drafting the check"
+        return _DRAFTING_LABEL
     return _WRITING_LABEL
 
 
