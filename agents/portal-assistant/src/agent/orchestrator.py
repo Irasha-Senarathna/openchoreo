@@ -231,20 +231,21 @@ _WELCOME_LEVELS = {
     ),
 }
 
-# The first steps a new check's welcome offers, by experience.
-_WELCOME_FIRST_STEPS = {
-    "beginner": (
-        "one that starts a guided walk-through (e.g. \"Help me write a security check\") "
-        "and one that explains what a check is (e.g. \"What is a check?\")"
-    ),
-    "intermediate": (
-        "one that guides (e.g. \"Help me choose a check\") and one concrete check in plain "
-        "words (e.g. \"Repos must be private\")"
-    ),
-    "expert": (
-        "two concrete rules that name a fact and a value, sent to be drafted at once (e.g. "
-        "\"githubRequiredApprovingReviewCount >= 2\")"
-    ),
+# The options under a new check's welcome, set by code for each level so
+# they are the same every time (NEW_CHECK_QUESTIONS in checkAuthoringWelcome.ts).
+_NEW_WELCOME_CHOICES = {
+    "beginner": [
+        "Help me understand security checks",
+        "Guide me through creating my first check",
+    ],
+    "intermediate": [
+        "What security checks can I create?",
+        "Show me how to write a check using available facts",
+    ],
+    "expert": [
+        "Show me available facts and operators",
+        "Help me create a check using specific facts and conditions",
+    ],
 }
 
 
@@ -264,6 +265,14 @@ _LEVELS_NOTE = (
     "examples\"). Offer nothing beyond these three ways. No choices, no rule block, no "
     "fact names."
 )
+
+
+def _welcome_choices(scope: dict[str, Any]) -> list[str] | None:
+    """The fixed options under a welcome: an edit's three, or a new check's
+    two for the user's level. None for a level the code doesn't know."""
+    if scope.get("check_id"):
+        return _EDIT_WELCOME_CHOICES
+    return _NEW_WELCOME_CHOICES.get(scope.get("experience") or "")
 
 
 def _welcome_note(scope: dict[str, Any]) -> str:
@@ -286,10 +295,7 @@ def _welcome_note(scope: dict[str, Any]) -> str:
         editing="",
         about="",
         level=level,
-        first_steps=(
-            "Offer the two most useful first steps as `choices`: "
-            f"{_WELCOME_FIRST_STEPS[experience]}."
-        ),
+        first_steps="Leave `choices` empty: the portal adds the options.",
     )
 
 
@@ -817,9 +823,7 @@ async def stream_chat(
                 if surface is None:
                     surface = reply_card_surface(
                         card, check_name,
-                        _EDIT_WELCOME_CHOICES
-                        if edit_phase == "welcome" and (scope or {}).get("check_id")
-                        else None,
+                        _welcome_choices(scope or {}) if edit_phase == "welcome" else None,
                     )
                 if surface is None and message.strip():
                     surface = message_card_surface(message)

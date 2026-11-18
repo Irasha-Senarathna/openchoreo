@@ -1653,7 +1653,6 @@ async def test_a_new_check_chat_opens_with_the_models_welcome(monkeypatch):
     assert seen["edit_phase"] == "welcome"  # no tools
     (note,) = seen["messages"]
     assert "just opened the check assistant." in note["content"]
-    assert "Help me write a security check" in note["content"]
     assert built == [] and not _has_card(events)
     (event,) = _questions(events)
     assert _components(event)[0]["title"] == "I can help you write checks"
@@ -1692,9 +1691,9 @@ async def test_a_welcome_written_only_in_its_card_is_shown(monkeypatch):
 
 
 @pytest.mark.parametrize(("experience", "words"), [
-    ("beginner", ['"How it works"', "What is a check?"]),
-    ("intermediate", ['"What you can check"', "Repos must be private"]),
-    ("expert", ['"Facts you can use"', "githubRequiredApprovingReviewCount >= 2"]),
+    ("beginner", ['"How it works"', "Leave `choices` empty"]),
+    ("intermediate", ['"What you can check"', "Leave `choices` empty"]),
+    ("expert", ['"Facts you can use"', "Leave `choices` empty"]),
     (None, ['"Ways to work"', '"New to checks"', '"I know what I want"', '"Expert"']),
 ])
 def test_the_welcome_suits_the_users_experience(experience, words):
@@ -1781,3 +1780,32 @@ async def test_a_chat_opened_before_a_level_asks_how_to_work_in_the_models_words
         ("I know what I want", ""),
         ("Expert", "Name the facts, I'll keep up."),
     ]
+
+
+
+@pytest.mark.parametrize(("experience", "options"), [
+    ("beginner", ["Help me understand security checks", "Guide me through creating my first check"]),
+    ("intermediate", [
+        "What security checks can I create?", "Show me how to write a check using available facts",
+    ]),
+    ("expert", [
+        "Show me available facts and operators",
+        "Help me create a check using specific facts and conditions",
+    ]),
+])
+async def test_a_new_check_welcome_offers_the_same_options_for_each_level(
+    monkeypatch, experience, options,
+):
+    # Whatever the model suggests: fixed per level, and "Type your own" too.
+    events, _built = await _turn(
+        monkeypatch, [{"role": "user", "content": "Hi"}], "Welcome!",
+        scope={"case_type": "check_authoring", "welcome": True, "experience": experience},
+        card=_WELCOME_CARD,
+    )
+
+    (event,) = _questions(events)
+    components = _components(event)
+    assert [
+        c["action"]["event"]["userMessage"] for c in components if c["component"] == "PickRow"
+    ] == options
+    assert any(c["component"] == "AskField" for c in components)
