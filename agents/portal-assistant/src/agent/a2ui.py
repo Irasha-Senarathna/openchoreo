@@ -375,7 +375,7 @@ def message_card_surface(text: str) -> dict[str, Any]:
 
 # How much of the model's card is shown: enough for a reply, never a wall.
 # Two suggestions at most: the card always adds "Type your own" for the rest.
-_MAX_SECTIONS, _MAX_LINES = 3, 8
+_MAX_SECTIONS, _MAX_LINES, _MAX_CHOICES = 3, 8, 2
 
 
 def _words(text: str | None, limit: int) -> str:
@@ -465,14 +465,17 @@ def reply_card_surface(
                 "lines": [row["id"] for row in rows],
             })
             lines += rows
-    # Only the options code sets (a welcome's starting questions) are shown:
-    # every other reply ends with a question, and the user answers in the
-    # message box. Each option shows exactly the words it sends.
-    choices = [
-        _pick("PickRow", i, Pick(text, text), "choice")
-        for i, text in enumerate(fixed_choices or [])
-    ]
-    # Starting questions come with "Type your own", which points to the box.
+    # ``fixed_choices`` set by code (a welcome's starting questions) replace
+    # the model's. The model offers suggestions only when they help (most
+    # replies end with a question instead), at most two. Each shows exactly
+    # the words it sends.
+    texts = (
+        fixed_choices
+        if fixed_choices is not None
+        else [_words(c.message, 160) for c in card.choices if c.message.strip()][:_MAX_CHOICES]
+    )
+    choices = [_pick("PickRow", i, Pick(text, text), "choice") for i, text in enumerate(texts)]
+    # Suggestions come with "Type your own", which points to the box.
     answer = [_answer_field(OWN_ANSWER)] if choices else []
 
     root: dict[str, Any] = {

@@ -964,8 +964,7 @@ async def test_a_check_authoring_reply_is_shown_as_the_card_the_model_filled(mon
     pick_messages = [
         c["action"]["event"]["userMessage"] for c in _components(event) if c["component"] == "PickRow"
     ]
-    # No suggestions to click: the user answers in the message box.
-    assert pick_messages == []
+    assert pick_messages == ["Run it on Components", "Run it on APIs"]
 
 
 @pytest.mark.parametrize(("reply", "card", "logged"), [
@@ -1607,8 +1606,9 @@ async def test_suggestions_for_an_edit_keep_the_models_own_card(monkeypatch):
     assert built == [] and not _has_card(events)  # nothing to save yet
     (event,) = _questions(events)
     assert _components(event)[0]["component"] == "ReplyCard"
-    # The ideas are in the card; the user types the one they want.
-    assert not [c for c in _components(event) if c["component"] == "PickRow"]
+    assert [
+        c["action"]["event"]["userMessage"] for c in _components(event) if c["component"] == "PickRow"
+    ] == ["Also require 2 approving reviews", "Also require status checks"]
 
 
 def test_an_ideas_turn_writes_the_answer():

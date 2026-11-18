@@ -460,9 +460,15 @@ def test_the_reply_card():
     assert [(components[i]["label"], components[i]["value"]) for i in section["lines"]] == [
         ("Branch protected", "Yes"), ("Approving reviews required", "2 or more"),
     ]
-    # No suggestions to click: the reply ends with a question, answered in
-    # the message box.
-    assert root["choices"] == [] and root["answer"] == []
+    (choice,) = [components[i] for i in root["choices"]]
+    # It shows exactly the words it sends.
+    assert (choice["component"], choice["label"]) == (
+        "PickRow", "Make the required approvals 3 or more",
+    )
+    assert choice["action"]["event"]["userMessage"] == "Make the required approvals 3 or more"
+    (answer,) = [components[i] for i in root["answer"]]
+    assert answer["component"] == "AskField"
+    assert answer["value"] == answer["action"]["event"]["userMessage"] == {"@path": "/reply/text"}
 
 
 def test_every_reply_card_reference_is_a_component():
@@ -489,8 +495,10 @@ def test_the_reply_card_keeps_within_limits():
     assert len(root["title"]) == 80 and root["title"].endswith("…")
     assert len(root["sections"]) == 3
     assert all(len(components[i]["lines"]) == 8 for i in root["sections"])
-    # The model's suggestions are never shown.
-    assert root["choices"] == [] and root["answer"] == []
+    # Two suggestions at most, with a box to type your own.
+    assert len(root["choices"]) == 2
+    (answer,) = [components[i] for i in root["answer"]]
+    assert answer["placeholder"] == OWN_ANSWER
 
 
 def test_starting_questions_set_by_code_come_with_type_your_own():
@@ -646,4 +654,11 @@ def test_a_reply_card_with_null_parts_is_still_shown():
 
     assert components["root"]["component"] == "ReplyCard"
     assert components["root"]["sections"] == []
-    assert components["root"]["choices"] == []
+    assert [components[i]["label"] for i in components["root"]["choices"]] == [
+        "I want a check about code access",
+    ]
+
+
+def test_a_reply_without_suggestions_has_no_type_your_own():
+    components = _components(reply_card_surface({"title": "t", "summary": "s?"}, None))
+    assert components["root"]["choices"] == [] and components["root"]["answer"] == []

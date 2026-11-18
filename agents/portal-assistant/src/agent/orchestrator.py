@@ -254,12 +254,12 @@ _LEVELS_NOTE = (
 )
 
 
-def _welcome_choices(scope: dict[str, Any]) -> list[str] | None:
-    """The fixed options under a welcome: an edit's three, or a new check's
-    two for the user's level. None for a level the code doesn't know."""
+def _welcome_choices(scope: dict[str, Any]) -> list[str]:
+    """The fixed options under a welcome: an edit's two, or a beginner's
+    two; none (not the model's) for a user familiar with checks."""
     if scope.get("check_id"):
         return _EDIT_WELCOME_CHOICES
-    return _NEW_WELCOME_CHOICES.get(scope.get("experience") or "")
+    return _NEW_WELCOME_CHOICES.get(scope.get("experience") or "", [])
 
 
 def _welcome_note(scope: dict[str, Any]) -> str:
@@ -304,7 +304,8 @@ _DISCUSS_NOTE = (
     "it checks now and what it misses. Then give the two most useful improvements as "
     "`card.sections`, one each: `label` the improvement in plain words, a line \"Why\" "
     "with the risk it closes, and a line \"Example\" with an entity that passes now but "
-    "would fail (e.g. \"A repo with protection but 0 required reviews\"). End by asking "
+    "would fail (e.g. \"A repo with protection but 0 required reviews\"). Offer the same "
+    "two as card.choices (e.g. \"Also require 2 approving reviews\"), and end by asking "
     "which one they want to add, or what else they have in mind."
 )
 
@@ -321,8 +322,8 @@ _EXPLAIN_NOTE = (
     "change: in `summary`, what it makes sure of in one sentence; then one section "
     "\"What it checks\" (each condition and the value that passes) and one section "
     "\"Examples\" (one entity that passes and one that fails, and why). Write no rule and "
-    "no improvements; end by asking whether they need any more clarification or want "
-    "to change something."
+    "no improvements and no choices; end by asking whether they need any more "
+    "clarification or want to change something."
 )
 
 # The words of a message that asks for ideas (improvements, suggestions).

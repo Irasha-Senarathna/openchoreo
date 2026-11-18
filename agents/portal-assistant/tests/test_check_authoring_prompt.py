@@ -386,7 +386,8 @@ def test_a_check_authoring_prompt_asks_for_the_reply_card():
         assert "also fill `card`" in prompt
         assert "A value is a few words; a sentence goes in `summary`." in prompt
         assert "show the likely items as `lines` and ask them to type the one they want" in prompt
-        assert "- `choices`: leave empty." in prompt
+        assert "- `choices` (usually empty; at most 2)" in prompt
+        assert "only when they genuinely help the user decide what to do next" in prompt
         assert "End every card's `summary` with one short, friendly question" in prompt
         assert 'still uses the "No available fact measures …" wording' in prompt
 
