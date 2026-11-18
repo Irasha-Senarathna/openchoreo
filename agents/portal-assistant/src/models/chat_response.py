@@ -59,11 +59,6 @@ class ReplyCard(BaseModel):
         default_factory=list,
         description="Up to 2: the two most useful next steps or answers to click.",
     )
-    multi: bool = Field(
-        default=False,
-        description="True only when the user may pick both choices at once; they are "
-        "then selected and sent together.",
-    )
     ask: str | None = Field(
         default=None,
         description="When the user must type an answer: the text box's hint. Otherwise null.",

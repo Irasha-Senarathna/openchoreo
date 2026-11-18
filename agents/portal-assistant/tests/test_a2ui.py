@@ -642,9 +642,9 @@ def test_a_result_with_no_facts_is_one_line():
     )
 
 
-def test_reply_card_choices_can_be_picked_together_and_edited():
+def test_reply_card_choices_say_what_they_send():
     card = {
-        "title": "Which protections?", "summary": "Pick any.", "multi": True,
+        "title": "Which protections?", "summary": "Choose any.",
         "choices": [
             {"label": "Branch protected", "message": "Require branch protection"},
             {"label": "2 approvals", "message": "Require 2 approving reviews"},
@@ -653,17 +653,9 @@ def test_reply_card_choices_can_be_picked_together_and_edited():
 
     components = _components(reply_card_surface(card, None))
 
-    assert components["root"]["multi"] is True
-    # Each choice says what it sends, for the ✎ that puts it in the message box.
+    # Each choice says what it sends, for the drawer to tick it and send it
+    # with the message box's Send.
     assert [components[i]["text"] for i in components["root"]["choices"]] == [
         "Require branch protection", "Require 2 approving reviews",
     ]
-
-
-def test_one_choice_is_never_picked_together():
-    card = {
-        "title": "t", "summary": "s", "multi": True,
-        "choices": [{"label": "Only", "message": "Only one"}],
-    }
-
-    assert "multi" not in _components(reply_card_surface(card, None))["root"]
+    assert "multi" not in components["root"]

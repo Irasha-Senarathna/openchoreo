@@ -441,9 +441,6 @@ def reply_card_surface(raw: dict[str, Any] | None, check_name: str | None) -> di
         "choices": [choice["id"] for choice in choices],
         "answer": [field["id"] for field in answer],
     }
-    if card.multi and len(choices) > 1:
-        # The user may pick several: they're selected, then sent together.
-        root["multi"] = True
     if check_name:
         root["subtitle"] = check_name
     return _surface([root, *sections, *lines, *choices, *answer], kind="reply")

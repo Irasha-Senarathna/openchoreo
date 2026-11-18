@@ -387,7 +387,6 @@ def test_a_check_authoring_prompt_asks_for_the_reply_card():
         assert "A value is a few words; a sentence goes in `summary`." in prompt
         assert "put the two most likely items in `choices`, never in `lines`" in prompt
         assert "`choices` (optional, up to 2)" in prompt
-        assert "`multi` (default false)" in prompt
         assert 'still uses the "No available fact measures …" wording' in prompt
 
 
