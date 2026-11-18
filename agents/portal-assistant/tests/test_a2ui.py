@@ -13,6 +13,7 @@ from src.agent.a2ui import (
     change_card_surface,
     choice_card_surface,
     dry_run_card_surface,
+    dry_run_note,
     dry_run_result_event,
     edit_question_surface,
     message_card_surface,
@@ -619,3 +620,22 @@ def test_a_live_result_leaves_out_what_it_does_not_know():
         "type": "dry_run_result", "status": "passed", "title": "the component",
         "summary": "the component meets this rule.", "sections": [],
     }
+
+
+def test_the_save_card_after_a_test_starts_with_its_result():
+    run = DryRun(
+        status="failed", entity_ref="component:default/order-api",
+        fact_values={"githubVisibility": "public"},
+        rule='{"all":[{"fact":"githubVisibility","operator":"equal","value":"private"}]}',
+    )
+
+    assert dry_run_note(run, {}) == (
+        "**Tested on order-api: Failed.** order-api doesn't meet this rule.\n\n"
+        "- Visibility: needs private, has public"
+    )
+
+
+def test_a_result_with_no_facts_is_one_line():
+    assert dry_run_note(DryRun(status="passed"), {}) == (
+        "**Tested on the component: Passed.** the component meets this rule."
+    )

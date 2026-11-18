@@ -80,6 +80,17 @@ def _edited_rule(message: str) -> Any | None:
     return rule
 
 
+def is_saved_rule(message: str, scope: dict[str, Any] | None) -> bool:
+    """Whether the reply's rule is the check's saved rule (``current_rule``)."""
+    saved = (scope or {}).get("current_rule")
+    if not saved:
+        return False
+    try:
+        return _edited_rule(message) == unwrap(json.loads(saved))
+    except ValueError:
+        return False
+
+
 def _has_condition(rule: Any) -> bool:
     """Whether the rule tests at least one fact: ``{"all": []}`` tests none."""
     if isinstance(rule, dict):

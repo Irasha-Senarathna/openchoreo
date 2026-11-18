@@ -485,6 +485,29 @@ def dry_run_result_event(run: DryRun, scope: dict[str, Any]) -> dict[str, Any]:
     return event
 
 
+_RESULT_WORDS = {"passed": "Passed", "failed": "Failed", "not-applicable": "Doesn't apply"}
+
+
+def dry_run_note(run: DryRun, scope: dict[str, Any]) -> str:
+    """A dry-run's result at the top of the save card that follows it, as
+    Markdown in its test card's words: the result, the summary, and for each
+    fact what the rule needs and what the component has."""
+    name, _kind, summary, sections = _test_words(run, scope)
+    needs, has = (dict(rows) for _label, rows in sections)
+    lines = [
+        f"- {label}: "
+        + ", ".join(
+            part for part in (
+                f"needs {needs[label]}" if label in needs else "",
+                f"has {has[label]}" if label in has else "",
+            ) if part
+        )
+        for label in dict.fromkeys([*needs, *has])
+    ]
+    head = f"**Tested on {name}: {_RESULT_WORDS[run.status]}.** {summary}"
+    return "\n\n".join([head, "\n".join(lines)]) if lines else head
+
+
 def dry_run_card_surface(run: DryRun, scope: dict[str, Any]) -> dict[str, Any]:
     """A dry-run's result as a card, built from dry_run_check's own call and
     result: the component, passed / failed / doesn't apply, what the rule

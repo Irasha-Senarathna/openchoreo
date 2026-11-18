@@ -1088,17 +1088,19 @@ _DRAFTED = (
 )
 
 
-def test_a_test_after_a_new_check_is_saved_only_tests_it():
-    # After the save card saved a new check, the portal sends the saved
-    # check in the scope: the chat is an edit chat for it from then on.
+def test_a_test_request_only_tests_once_a_check_is_drafted():
+    # Unsaved, or saved — then the portal sends the saved check in the
+    # scope and the chat is an edit chat for it from then on.
     chat = [
         {"role": "user", "content": "Repos must have a push in the last 30 days"},
         {"role": "assistant", "content": _DRAFTED},
         {"role": "user", "content": "Test it on component:default/order-api"},
     ]
 
-    assert orchestrator._edit_phase(chat, {"case_type": "check_authoring"}) is None
+    assert orchestrator._edit_phase(chat, {"case_type": "check_authoring"}) == "test"
     assert orchestrator._edit_phase(chat, _EDIT_SCOPE) == "test"
+    # Nothing drafted yet: a new check's chat as before.
+    assert orchestrator._edit_phase(chat[2:], {"case_type": "check_authoring"}) is None
 
 
 async def test_a_saved_new_check_gets_no_second_save_card_when_tested(monkeypatch):
@@ -1178,8 +1180,10 @@ class _DryRunAgent:
         ]), {}
 
 
-async def test_a_test_request_after_the_save_card_shows_the_test_card(monkeypatch):
-    agent = _DryRunAgent("order-api doesn't meet the rule: it has 1 approval.", {
+async def _tested_turn(monkeypatch, chat, scope=_BRANCH_SCOPE, message="It doesn't meet the rule."):
+    """A turn whose model runs one dry-run on order-api, which fails; returns
+    (events, the phase the agent was built with, the replies cards were built from)."""
+    agent = _DryRunAgent(message, {
         "status": "failed", "passed": False, "summary": "…", "reasons": [],
         "factValues": {"githubBranchProtected": True, "githubRequiredApprovingReviewCount": 1},
     })
@@ -1195,6 +1199,21 @@ async def test_a_test_request_after_the_save_card_shows_the_test_card(monkeypatc
 
     monkeypatch.setattr(orchestrator, "_build_agent", _fake_build_agent)
     monkeypatch.setattr(orchestrator, "build_confirmation", _fake_confirmation)
+    events = [
+        ev async for ev in orchestrator.stream_chat(
+            messages=chat, token="t", user_sub="u", scope=scope, backstage_token="b",
+        )
+    ]
+    seen["note"] = agent.inputs[0]["messages"][-1]["content"]
+    return events, seen, built
+
+
+def _confirmation(events):
+    (event,) = [json.loads(ev) for ev in events if '"confirmation_required"' in ev]
+    return event
+
+
+async def test_a_test_of_an_unsaved_edit_ends_in_its_save_card(monkeypatch):
     chat = [
         {"role": "user", "content": "make it 2"},
         {"role": "assistant", "content": _MAKE_IT_2},
@@ -1203,14 +1222,67 @@ async def test_a_test_request_after_the_save_card_shows_the_test_card(monkeypatc
         {"role": "user", "content": "test it on order-api"},
     ]
 
-    events = [
-        ev async for ev in orchestrator.stream_chat(
-            messages=chat, token="t", user_sub="u", scope=_BRANCH_SCOPE, backstage_token="b",
-        )
-    ]
+    events, seen, built = await _tested_turn(monkeypatch, chat)
 
     assert seen["edit_phase"] == "test"
-    assert agent.inputs[0]["messages"][-1]["content"].endswith(orchestrator._TEST_NOTE)
+    assert seen["note"].endswith(orchestrator._TEST_NOTE)
+    # The change's card again — what's left is to save it — and no test card.
+    assert built == [_STEP2]
+    assert _confirmation(events)["tested"] is True
+    (card,) = _save_cards(events)
+    assert _components(card)[0]["note"].startswith(
+        "**Tested on order-api: Failed.** order-api doesn't meet this rule.",
+    )
+    assert _questions(events) == []
+    assert "tested" not in _CARD  # the card it was built from is unchanged
+
+
+async def test_a_test_of_an_unsaved_draft_ends_in_its_save_card(monkeypatch):
+    chat = [
+        {"role": "user", "content": "Repos must have a push in the last 30 days"},
+        {"role": "assistant", "content": _DRAFTED},
+        {"role": "user", "content": "Test it on component:default/order-api"},
+    ]
+
+    events, seen, built = await _tested_turn(
+        monkeypatch, chat, scope={"case_type": "check_authoring"},
+    )
+
+    assert seen["edit_phase"] == "test"
+    assert built == [_DRAFTED]
+    assert _confirmation(events)["tested"] is True
+    assert len(_save_cards(events)) == 1 and _questions(events) == []
+
+
+async def test_a_check_tested_as_it_is_drafted_gets_a_tested_save_card(monkeypatch):
+    drafted = (
+        "**Tested on** `component:default/order-api`\n"
+        "- Actual facts: `githubBranchProtected` = `true`\n"
+        "- Dry-run result: **Failed** — it has 1 approval\n\n" + _DRAFTED
+    )
+
+    events, seen, built = await _tested_turn(
+        monkeypatch,
+        [{"role": "user", "content": "Repos need a push in 30 days, test it on order-api"}],
+        scope={"case_type": "check_authoring"},
+        message=drafted,
+    )
+
+    assert seen["edit_phase"] is None
+    assert built == [drafted]
+    assert _confirmation(events)["tested"] is True
+    # The result once, in the test card's words, not the model's as well.
+    note = _components(_save_cards(events)[0])[0]["note"]
+    assert note.startswith("**Tested on order-api: Failed.**")
+    assert "Dry-run result" not in note
+
+
+async def test_a_test_with_nothing_unsaved_shows_the_test_card(monkeypatch):
+    events, seen, built = await _tested_turn(
+        monkeypatch, [{"role": "user", "content": "test it on order-api"}],
+    )
+
+    assert seen["edit_phase"] == "test"
     assert built == [] and not _has_card(events)  # a test saves nothing
     (event,) = _questions(events)
     by_id = {c["id"]: c for c in _components(event)}

@@ -9,7 +9,7 @@ import pytest
 from langchain_core.messages import ToolMessage
 
 from src.agent import confirm_card, orchestrator, pending_actions
-from src.agent.confirm_card import build_confirmation
+from src.agent.confirm_card import build_confirmation, is_saved_rule
 from src.agent.pending_actions import consume
 from src.agent.stream_events import emit
 from src.clients import mcp as mcp_module
@@ -633,3 +633,13 @@ async def test_a_valid_card_needs_no_fix_round(monkeypatch):
 
     assert agent.calls == []
     assert not any(e.get("tool") == "fix_rule" for e in events)
+
+
+def test_is_saved_rule_compares_the_reply_rule_with_the_saved_one():
+    saved = {"current_rule": '{"conditions":{"all":[{"fact":"f","operator":"equal","value":1}]}}'}
+    same = '```json\n{"all":[{"fact":"f","operator":"equal","value":1}]}\n```'
+    other = '```json\n{"all":[{"fact":"f","operator":"equal","value":2}]}\n```'
+
+    assert is_saved_rule(same, saved)
+    assert not is_saved_rule(other, saved)
+    assert not is_saved_rule(same, {})  # nothing saved yet

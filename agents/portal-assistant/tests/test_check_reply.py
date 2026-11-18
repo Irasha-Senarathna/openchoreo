@@ -4,7 +4,12 @@
 """Tests for reading the parts of an edit reply."""
 import pytest
 
-from src.agent.check_reply import parse_suggestions, reply_words, strip_step_labels
+from src.agent.check_reply import (
+    parse_suggestions,
+    reply_words,
+    strip_step_labels,
+    without_test_summary,
+)
 
 _OLD = "Fails if the repository has not had a push in the last 30 days"
 _NEW = "Fails if the repository has not had a push in the last 60 days"
@@ -130,3 +135,16 @@ def test_the_line_leading_into_the_rule_goes_with_it(lead_in):
     reply = f"{lead_in}\n\n{_RULE}\n\nWant me to test it on a component?"
 
     assert reply_words(reply) == "Want me to test it on a component?"
+
+
+def test_without_test_summary_drops_the_tested_on_block():
+    text = (
+        "**Tested on** `component:default/order-api`\n"
+        "- Actual facts: `githubVisibility` = `public`\n"
+        "- Dry-run result: **Failed** — it is public\n\n"
+        "I used the visibility fact."
+    )
+
+    assert without_test_summary(text) == "I used the visibility fact."
+    assert without_test_summary(text.split("\n\n")[0]) is None
+    assert without_test_summary(None) is None

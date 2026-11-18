@@ -34,6 +34,7 @@ from src.agent.a2ui import (
     change_card_surface,
     choice_card_surface,
     dry_run_card_surface,
+    dry_run_note,
     dry_run_result_event,
     edit_question_surface,
     message_card_surface,
@@ -43,11 +44,17 @@ from src.agent.a2ui import (
 )
 from src.agent.ask_view import ask_view, edit_view
 from src.agent.builder import _build_agent
-from src.agent.check_reply import RULE_FENCE_RE, reply_words, strip_step_labels
+from src.agent.check_reply import (
+    RULE_FENCE_RE,
+    reply_words,
+    strip_step_labels,
+    without_test_summary,
+)
 from src.agent.confirm_card import (
     SAVE_REQUEST_REPLY,
     build_confirmation,
     card_for_save_request,
+    is_saved_rule,
     rule_fix_note,
 )
 from src.agent.dry_run_view import DryRun, read_dry_run
@@ -156,9 +163,9 @@ _TEST_REQUEST_RE = re.compile(
 )
 _TEST_NOTE = (
     "[Automatic note — not written by the user] This message only asks for a test. Run "
-    "dry_run_check on that component with the edited rule from your last reply that has one, "
-    "or else the current rule, and report the result in plain words. Don't change the rule "
-    "and don't write it in a code block."
+    "dry_run_check on that component with the rule from your last reply that has one (the "
+    "drafted check or the edited rule), or else the current rule, and report the result in "
+    "plain words. Don't change the rule and don't write it in a code block."
 )
 # Added to a later edit message that doesn't approve the last proposal.
 _NOT_APPROVED_NOTE = (
@@ -208,11 +215,30 @@ def _approves(answer: str, step1: str) -> bool:
     return picked in choices if len(choices) > 1 else picked == 1
 
 
+def _unsaved_rule_reply(
+    messages: list[dict[str, str]], scope: dict[str, Any] | None,
+) -> str | None:
+    """The last reply with a rule — a drafted check or an edited rule — when
+    it isn't saved yet (not the check's saved rule), or None."""
+    if (scope or {}).get("case_type") != "check_authoring":
+        return None
+    reply = next(
+        (
+            m.get("content") or "" for m in reversed(messages)
+            if m.get("role") == "assistant" and RULE_FENCE_RE.search(m.get("content") or "")
+        ),
+        None,
+    )
+    return reply if reply and not is_saved_rule(reply, scope) else None
+
+
 def _edit_phase(messages: list[dict[str, str]], scope: dict[str, Any] | None) -> str | None:
     """``"apply"`` (Step 2), ``"propose"`` (Step 1), ``"test"`` or None (not an edit).
 
-    A message that only asks to test on a component is ``"test"``: the model
-    gets dry_run_check alone and the reply gets no save card.
+    A message that only asks to test on a component is ``"test"`` in an edit
+    chat, or in a new check's chat once a check is drafted: the model gets
+    dry_run_check alone, and the reply is the save card of the draft or
+    change again when it isn't saved yet (see stream_chat), else the test card.
 
     In an edit chat that has the saved rule, a message is Step 2 only when
     the previous assistant reply was a Step 1 question (no rule block) that
@@ -221,13 +247,15 @@ def _edit_phase(messages: list[dict[str, str]], scope: dict[str, Any] | None) ->
     question, anything after a card — is Step 1: no tools, no card. Every
     other chat (a new check) is unchanged.
     """
+    latest = messages[-1] if messages and messages[-1].get("role") == "user" else {}
+    if _TEST_REQUEST_RE.fullmatch((latest.get("content") or "").strip()) and (
+        _edits_saved_rule(scope) or _unsaved_rule_reply(messages, scope)
+    ):
+        logger.info("Edit phase: test")
+        return "test"
     if not _edits_saved_rule(scope):
         return None
     previous = next((m for m in reversed(messages) if m.get("role") == "assistant"), None)
-    latest = messages[-1] if messages and messages[-1].get("role") == "user" else {}
-    if _TEST_REQUEST_RE.fullmatch((latest.get("content") or "").strip()):
-        logger.info("Edit phase: test")
-        return "test"
     if previous is None:
         reason = "first message"
     elif RULE_FENCE_RE.search(previous.get("content") or ""):
@@ -424,10 +452,19 @@ async def stream_chat(
             # Step 2 of an edit: the change as a confirm card, built by code
             # from the final message and saved only on the user's click.
             # Sent before ``done``; None for every other reply, and for an
-            # edit the user hasn't approved yet (see _edit_phase).
+            # edit the user hasn't approved yet (see _edit_phase). A test of
+            # a draft or change that isn't saved yet ends in its save card
+            # again, so what's left is to save it.
+            tested_reply = (
+                _unsaved_rule_reply(messages, scope) if edit_phase == "test" and dry_runs else None
+            )
             if edit_phase not in ("propose", "test"):
                 confirmation = await build_confirmation(
                     message, scope, user_sub=user_sub, backstage_token=backstage_token,
+                )
+            elif tested_reply:
+                confirmation = await build_confirmation(
+                    tested_reply, scope, user_sub=user_sub, backstage_token=backstage_token,
                 )
             else:
                 confirmation = None
@@ -439,7 +476,8 @@ async def stream_chat(
                     )
             # The card's own validation found problems (e.g. the model
             # skipped validate_check): one round for the model to fix them.
-            if confirmation and not confirmation["valid"]:
+            # Not after a test: the card is an earlier reply's, not this one's.
+            if confirmation and not confirmation["valid"] and edit_phase != "test":
                 yield _emit_event({
                     "type": "tool_call",
                     "tool": "fix_rule",
@@ -456,8 +494,17 @@ async def stream_chat(
                     if fixed:
                         message, confirmation, card = rewritten, fixed, None
             if confirmation:
+                note = reply_words(message)
+                if dry_runs:
+                    # Tested in this turn: the card says the result in the
+                    # test card's words and offers only to save, not to test.
+                    confirmation = {**confirmation, "tested": True}
+                    note = "\n\n".join(filter(None, [
+                        dry_run_note(dry_runs[-1], scope or {}),
+                        None if edit_phase == "test" else without_test_summary(note),
+                    ]))
                 yield _emit_event(confirmation)
-                yield _emit_event(_save_card_ui(confirmation, scope, reply_words(message)))
+                yield _emit_event(_save_card_ui(confirmation, scope, note))
 
             # An edit question waiting for the user's answer: a card that
             # shows the change in plain words, with answer buttons, built by
@@ -478,7 +525,10 @@ async def stream_chat(
             # from the tool's own error.
             tested = dry_runs[-1] if dry_runs and not confirmation else None
             failed = tool_errors[-1] if tool_errors and not tested and not confirmation else None
-            if (scope or {}).get("case_type") == "check_authoring" and (
+            # The save card of an earlier reply, sent after a test, is this
+            # reply's only card: another would replace it in the drawer.
+            resent = bool(tested_reply and confirmation)
+            if (scope or {}).get("case_type") == "check_authoring" and not resent and (
                 tested or failed or not RULE_FENCE_RE.search(message)
             ):
                 notice = None if tested or failed else notice_view(message, scope or {})

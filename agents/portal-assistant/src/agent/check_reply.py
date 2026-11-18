@@ -48,6 +48,11 @@ _STEP_LABEL_RE = re.compile(
     r"^[ \t]*(?:#+[ \t]*)?\**[ \t]*Step[ \t]*[12][ \t]*[—–:-][^\n]*?\**[ \t]*$\n?",
     re.IGNORECASE | re.MULTILINE,
 )
+# The "Tested on" summary the prompt has a reply start with after a
+# dry-run: its heading line and the bullets under it.
+_TEST_SUMMARY_RE = re.compile(
+    r"^[ \t]*\**Tested on\**[^\n]*(?:\n[ \t]*[-*•][^\n]*)*\n?", re.IGNORECASE | re.MULTILINE,
+)
 
 
 def unwrap(node: Any) -> Any:
@@ -73,6 +78,12 @@ def reply_words(message: str) -> str | None:
     text = _DRAFT_LINE_RE.sub("", _LEAD_IN_AND_RULE_RE.sub("", message))
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
     return text or None
+
+
+def without_test_summary(text: str | None) -> str | None:
+    """``text`` without the model's "Tested on" summary, for a card that says
+    the result in the test card's words instead. None when nothing is left."""
+    return _TEST_SUMMARY_RE.sub("", text or "").strip() or None
 
 
 def parse_suggestions(tail: str) -> dict[str, tuple[str | None, str]]:
