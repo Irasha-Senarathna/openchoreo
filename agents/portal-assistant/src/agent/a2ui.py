@@ -376,6 +376,9 @@ def message_card_surface(text: str) -> dict[str, Any]:
 # How much of the model's card is shown: enough for a reply, never a wall.
 # Two suggestions at most: the card always adds "Type your own" for the rest.
 _MAX_SECTIONS, _MAX_LINES, _MAX_CHOICES = 3, 8, 2
+# A card that is only a list to pick from (no sections), e.g. the checks a
+# user could write for an area: each one is an option to tick.
+_MAX_LIST_CHOICES = 4
 
 
 def _words(text: str | None, limit: int) -> str:
@@ -473,7 +476,7 @@ def reply_card_surface(
         else [
             Pick(_words(c.label, 60), _words(c.message, 300))
             for c in card.choices if c.label.strip() and c.message.strip()
-        ][:_MAX_CHOICES]
+        ][:_MAX_CHOICES if card.sections else _MAX_LIST_CHOICES]
     )
     choices = [_pick("PickRow", i, pick, "choice") for i, pick in enumerate(picks)]
     # Choices always come with a box to type your own answer; the model's

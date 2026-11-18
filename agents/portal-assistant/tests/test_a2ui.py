@@ -674,3 +674,14 @@ def test_a_reply_card_with_null_parts_is_still_shown():
     assert components["root"]["component"] == "ReplyCard"
     assert components["root"]["sections"] == []
     assert [components[i]["label"] for i in components["root"]["choices"]] == ["Code access"]
+
+
+def test_a_list_to_pick_from_offers_up_to_four_choices():
+    choices = [{"label": f"Check {i}", "message": f"Create check {i}"} for i in range(6)]
+    listed = _components(reply_card_surface({"title": "t", "summary": "s", "choices": choices}, None))
+    assert len(listed["root"]["choices"]) == 4
+    with_section = _components(reply_card_surface({
+        "title": "t", "summary": "s", "choices": choices,
+        "sections": [{"label": "Facts", "lines": [{"label": "a", "value": "b"}]}],
+    }, None))
+    assert len(with_section["root"]["choices"]) == 2
