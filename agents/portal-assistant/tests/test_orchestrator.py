@@ -1625,3 +1625,50 @@ def test_other_chats_get_no_ideas_phase(case_type):
 ])
 def test_a_new_check_turn_is_named_by_what_it_asks(latest, label):
     assert orchestrator._writing_label(None, {"case_type": "check_authoring"}, latest) == label
+
+
+# ── The welcome of a check authoring chat ────────────────────────────
+
+_WELCOME_CARD = {
+    "title": "I can help you write checks",
+    "summary": "Tell me what to enforce in plain words; I'll turn it into a rule.",
+    "choices": [
+        {"label": "A security check", "message": "Help me write a security check"},
+        {"label": "Repos private", "message": "Repos must be private"},
+    ],
+}
+
+
+async def test_a_new_check_chat_opens_with_the_models_welcome(monkeypatch):
+    seen = {}
+
+    events, built = await _turn(
+        monkeypatch, [{"role": "user", "content": "Hi"}], "Welcome!",
+        scope={"case_type": "check_authoring", "welcome": True}, seen=seen, card=_WELCOME_CARD,
+    )
+
+    assert seen["edit_phase"] == "welcome"  # no tools
+    (note,) = seen["messages"]
+    assert "just opened the check assistant." in note["content"]
+    assert "Help me write a security check" in note["content"]
+    assert built == [] and not _has_card(events)
+    (event,) = _questions(events)
+    assert _components(event)[0]["title"] == "I can help you write checks"
+
+
+def test_an_edit_chat_welcome_is_about_the_check():
+    note = orchestrator._welcome_note(_EDIT_SCOPE)
+    assert "to change this check" in note
+    assert "what this check checks now" in note
+
+
+async def test_other_chats_ignore_the_welcome_flag(monkeypatch):
+    seen = {}
+
+    await _turn(
+        monkeypatch, [{"role": "user", "content": "Hi"}], "Hello",
+        scope={"case_type": "build_failure", "welcome": True}, seen=seen,
+    )
+
+    assert seen["edit_phase"] is None
+    assert seen["messages"][-1]["content"].endswith("Hi")

@@ -239,3 +239,10 @@ def test_chat_passes_the_backstage_user_token_on(monkeypatch):
 
 def test_chat_without_the_header_has_no_backstage_token(monkeypatch):
     assert _chat_kwargs(monkeypatch, {})["backstage_token"] is None
+
+
+def test_scope_carries_the_welcome_flag():
+    from src.api.agent_routes import ChatScope
+
+    assert ChatScope.model_validate({"caseType": "check_authoring", "welcome": True}).welcome is True
+    assert ChatScope.model_validate({"caseType": "check_authoring"}).welcome is None

@@ -408,7 +408,7 @@ async def _build_agent(
         # reply is the Step 1 confirmation (and none for one that asks for
         # ideas); on one that only asks for a test, only dry_run_check.
         middleware.insert(0, DryRunStopMiddleware(
-            tools_allowed=edit_phase not in ("propose", "discuss"),
+            tools_allowed=edit_phase not in ("propose", "discuss", "welcome"),
             dry_run_only=edit_phase == "test",
         ))
     model = get_model()

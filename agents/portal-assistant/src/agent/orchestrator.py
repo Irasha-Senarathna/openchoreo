@@ -188,6 +188,36 @@ _KEEP_CONDITIONS_NOTE = (
 )
 
 
+# The welcome of a check authoring chat, asked for when it opens.
+_WELCOME_NOTE = (
+    "[Automatic note — not written by the user] The user just opened the check "
+    "assistant{editing}. Write the welcome in `card`: one or two friendly sentences on "
+    "what you can do here — draft a check from plain words, find the right fact, test it "
+    "on a component, then save it as a draft or publish it{about}. Keep it short, so it "
+    "suits someone new without slowing down someone who knows checks. Offer the two most "
+    "useful first steps as `choices`: {first_steps}. No rule block."
+)
+
+
+def _welcome_note(scope: dict[str, Any]) -> str:
+    """What the model is asked for when a check authoring chat opens."""
+    if scope.get("check_id"):
+        return _WELCOME_NOTE.format(
+            editing=" to change this check",
+            about=", and what this check checks now, in plain words",
+            first_steps="two useful changes or questions about this check",
+        )
+    return _WELCOME_NOTE.format(
+        editing="",
+        about="",
+        first_steps=(
+            "one that guides someone new (e.g. \"Help me write a security check\") and one "
+            "concrete check someone who knows what they want could send (e.g. \"Repos must "
+            "be private\")"
+        ),
+    )
+
+
 # A message that asks for ideas or an explanation, not for a change.
 _DISCUSS_RE = re.compile(
     r"\b(?:suggest\w*|ideas?|improve\w*|recommend\w*|explain\w*|what does|what do|"
@@ -392,6 +422,11 @@ async def stream_chat(
         stamped_messages = _add_note(stamped_messages, _TEST_NOTE)
     elif edit_phase == "discuss":
         stamped_messages = _add_note(stamped_messages, _DISCUSS_NOTE)
+    # A check authoring chat just opened: the model writes its welcome, from
+    # the scope alone, with no tools and nothing to save.
+    if (scope or {}).get("welcome") and (scope or {}).get("case_type") == "check_authoring":
+        edit_phase = "welcome"
+        stamped_messages = [{"role": "user", "content": _welcome_note(scope or {})}]
 
     async with _get_semaphore():
         try:
@@ -547,7 +582,7 @@ async def stream_chat(
             tested_reply = (
                 _unsaved_rule_reply(messages, scope) if edit_phase == "test" and dry_runs else None
             )
-            if edit_phase not in ("propose", "test", "discuss"):
+            if edit_phase not in ("propose", "test", "discuss", "welcome"):
                 confirmation = await build_confirmation(
                     message, scope, user_sub=user_sub, backstage_token=backstage_token,
                 )
@@ -563,6 +598,7 @@ async def stream_chat(
                         {
                             "test": "the message only asks for a test",
                             "discuss": "the message asks for ideas or an explanation",
+                            "welcome": "it is the welcome",
                         }.get(edit_phase or "", "the edit isn't approved yet (Step 1)"),
                     )
             # The card's own validation found problems (e.g. the model
@@ -629,7 +665,7 @@ async def stream_chat(
                     surface = notice_card_surface(problem_view(failed))
                 elif notice:
                     surface = notice_card_surface(notice)
-                elif edit_phase == "discuss":
+                elif edit_phase in ("discuss", "welcome"):
                     # Its answer and suggestions are the model's own card
                     # (below): a change card or form would hide them.
                     pass
@@ -984,6 +1020,7 @@ _WRITING_LABELS = {
     "apply": "Writing the change",
     "test": "Writing up the test",
     "discuss": "Writing the answer",
+    "welcome": "Getting ready",
 }
 
 

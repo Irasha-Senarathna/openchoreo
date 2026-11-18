@@ -272,6 +272,9 @@ class ChatScope(BaseModel):
     current_rule: str | None = Field(
         default=None, alias="currentRule", max_length=8000,
     )
+    # Set by the drawer when a check authoring chat opens: the reply is the
+    # assistant's welcome, not an answer to the message (see stream_chat).
+    welcome: bool | None = None
 
     @field_validator("repo_url")
     @classmethod
