@@ -1652,7 +1652,7 @@ async def test_a_new_check_chat_opens_with_the_models_welcome(monkeypatch):
 
     assert seen["edit_phase"] == "welcome"  # no tools
     (note,) = seen["messages"]
-    assert "just opened the check assistant." in note["content"]
+    assert "just opened the check assistant and picked how they want to work" in note["content"]
     assert built == [] and not _has_card(events)
     (event,) = _questions(events)
     assert _components(event)[0]["title"] == "I can help you write checks"
@@ -1809,3 +1809,17 @@ async def test_a_new_check_welcome_offers_the_same_options_for_each_level(
         c["action"]["event"]["userMessage"] for c in components if c["component"] == "PickRow"
     ] == options
     assert any(c["component"] == "AskField" for c in components)
+
+
+async def test_the_level_message_reaches_the_welcome_note(monkeypatch):
+    seen = {}
+    level = "I'm new to security checks. Please guide me step by step."
+
+    await _turn(
+        monkeypatch, [{"role": "user", "content": level}], "Welcome!",
+        scope={"case_type": "check_authoring", "welcome": True, "experience": "beginner"},
+        seen=seen, card=_WELCOME_CARD,
+    )
+
+    (note,) = seen["messages"]
+    assert note["content"].endswith(f'They said: "{level}"')

@@ -192,7 +192,7 @@ _KEEP_CONDITIONS_NOTE = (
 # The welcome of a check authoring chat, asked for when it opens.
 _WELCOME_NOTE = (
     "[Automatic note — not written by the user] The user just opened the check "
-    "assistant{editing}. Write the welcome in `card`, and the same words in `message`: "
+    "assistant{editing} and picked how they want to work. Write the welcome in `card`, and the same words in `message`: "
     "one or two friendly sentences on what you can do here — draft a check from plain "
     "words, find the right fact, test it on a component, then save it as a draft or "
     "publish it{about}. {level} {first_steps} No rule block."
@@ -536,7 +536,12 @@ async def stream_chat(
     # the scope alone, with no tools and nothing to save.
     if (scope or {}).get("welcome") and (scope or {}).get("case_type") == "check_authoring":
         edit_phase = "welcome"
-        stamped_messages = [{"role": "user", "content": _welcome_note(scope or {})}]
+        note = _welcome_note(scope or {})
+        # The level the user picked arrives as their first message.
+        said = (messages[-1].get("content") or "").strip() if messages else ""
+        if said and (scope or {}).get("experience"):
+            note += f' They said: "{said}"'
+        stamped_messages = [{"role": "user", "content": note}]
 
     async with _get_semaphore():
         try:
