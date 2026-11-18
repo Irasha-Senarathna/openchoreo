@@ -1660,7 +1660,7 @@ async def test_a_new_check_chat_opens_with_the_models_welcome(monkeypatch):
 
 
 def test_an_edit_chat_welcome_is_about_the_check():
-    note = orchestrator._welcome_note({**_EDIT_SCOPE, "experience": "intermediate"})
+    note = orchestrator._welcome_note({**_EDIT_SCOPE, "experience": "experienced"})
     assert "to change this check" in note
     assert "what this check checks now" in note
 
@@ -1693,9 +1693,8 @@ async def test_a_welcome_written_only_in_its_card_is_shown(monkeypatch):
 
 @pytest.mark.parametrize(("experience", "words"), [
     ("beginner", ['"How it works"', "Leave `choices` empty"]),
-    ("intermediate", ['"What you can check"', "Leave `choices` empty"]),
-    ("expert", ['"Facts you can use"', "Leave `choices` empty"]),
-    (None, ['"Ways to work"', '"New to checks"', '"I know what I want"', '"Expert"']),
+    ("experienced", ['"Facts you can use"', "Leave `choices` empty"]),
+    (None, ['"Ways to work"', '"New to checks"', '"I\'m familiar with checks"']),
 ])
 def test_the_welcome_suits_the_users_experience(experience, words):
     # Each level gets its own card, not the same one in other words.
@@ -1741,7 +1740,7 @@ async def test_an_edit_chat_welcome_offers_the_two_options(monkeypatch):
     # Whatever the model suggests: the same three as the drawer's own welcome.
     events, _built = await _turn(
         monkeypatch, [{"role": "user", "content": "Hi"}], "Welcome!",
-        scope={**_EDIT_SCOPE, "welcome": True, "experience": "expert"}, card=_WELCOME_CARD,
+        scope={**_EDIT_SCOPE, "welcome": True, "experience": "experienced"}, card=_WELCOME_CARD,
     )
 
     (event,) = _questions(events)
@@ -1749,7 +1748,7 @@ async def test_an_edit_chat_welcome_offers_the_two_options(monkeypatch):
         c["action"]["event"]["userMessage"] for c in _components(event) if c["component"] == "PickRow"
     ] == ["Explain this rule", "How can I improve this?"]
     assert "Leave `choices` empty" in orchestrator._welcome_note(
-        {**_EDIT_SCOPE, "experience": "expert"},
+        {**_EDIT_SCOPE, "experience": "experienced"},
     )
 
 
@@ -1757,7 +1756,7 @@ async def test_a_chat_opened_before_a_level_asks_how_to_work_in_the_models_words
     card = {
         "title": "Let's build a check", "summary": "Tell me a rule; I'll make it a check. How?",
         "sections": [{"label": "Ways to work", "lines": [
-            {"label": "Expert", "value": "Name the facts, I'll keep up."},
+            {"label": "I'm familiar with checks", "value": "Name the facts, I'll keep up."},
             {"label": "New to checks", "value": "We go step by step."},
         ]}],
         "choices": [{"label": "Ignored", "message": "Ignored"}],
@@ -1774,20 +1773,15 @@ async def test_a_chat_opened_before_a_level_asks_how_to_work_in_the_models_words
     # The levels are fixed, in order; the model only describes them.
     assert [(c["label"], c["value"]) for c in components if c["component"] == "ReplyLine"] == [
         ("New to checks", "We go step by step."),
-        ("I know what I want", ""),
-        ("Expert", "Name the facts, I'll keep up."),
+        ("I'm familiar with checks", "Name the facts, I'll keep up."),
     ]
 
 
 
 @pytest.mark.parametrize(("experience", "options"), [
     ("beginner", ["Help me understand security checks", "Guide me through creating my first check"]),
-    ("intermediate", [
-        "What security checks can I create?", "Show me how to write a check using available facts",
-    ]),
-    ("expert", [
-        "Show me available facts and operators",
-        "Help me create a check using specific facts and conditions",
+    ("experienced", [
+        "Show me available facts and operators", "Help me write a check from my description",
     ]),
 ])
 async def test_a_new_check_welcome_offers_the_same_options_for_each_level(

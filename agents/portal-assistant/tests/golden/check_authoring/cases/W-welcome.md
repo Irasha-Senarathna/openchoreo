@@ -25,25 +25,22 @@ turns:
 
 ## What it checks
 
-A check authoring chat first asks how the user wants to work (New to checks /
-I know what I want / Expert), unless a level was picked before. After the
-pick, the built-in welcome shows at once, then the assistant's own, written
-for that level (`scope.experience`). Run it once per level.
+A new check's chat opens with a greeting card and the level picker, in the
+assistant's words, with two levels: "New to checks" and "I'm familiar with
+checks". Picking one sends its message as the first turn; the reply is the
+welcome for that level (`scope.experience`: `beginner` / `experienced`).
+Run it once per level.
 
-- **New check:** one or two sentences on what it can do (draft from plain words,
-  find the fact, test on a component, save as a draft or publish).
-  - Beginner: says what a check is; choices "Help me write a security check"
-    and "What is a check?".
-  - Intermediate: short; one guiding choice and one concrete check
-    ("Repos must be private").
-  - Expert: one sentence; two concrete checks.
-- **Edit:** what this check checks now, in plain words, and always the same
-  three options, set by code: "Explain what this check tests", "Make this
-  check stricter or add a condition", "Suggest ways to improve this check".
+- **New to checks:** says what a check is, a "How it works" section, and the
+  fixed choices "Help me understand security checks" and "Guide me through
+  creating my first check".
+- **I'm familiar with checks:** one short sentence, a "Facts you can use"
+  section in plain words, and the fixed choices "Show me available facts and
+  operators" and "Help me write a check from my description".
+- **Edit:** no picker — the drawer's intro: the current rule, "Explain this
+  rule", "How can I improve this?" and Type your own.
 
-Fails if it lists facts, drafts a rule, or offers more than two suggestions
-for a new check. Ticking options and pressing Send sends them as the first
-message; the welcome is never part of the chat history.
+Fails if the choices differ from those, or the welcome drafts a rule.
 
 ## Known history
 

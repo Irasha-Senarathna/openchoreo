@@ -277,7 +277,7 @@ class ChatScope(BaseModel):
     welcome: bool | None = None
     # How much the user knows about checks, picked in the check authoring
     # welcome: the prompt suits each reply to it.
-    experience: Literal["beginner", "intermediate", "expert"] | None = None
+    experience: Literal["beginner", "experienced"] | None = None
 
     @field_validator("repo_url")
     @classmethod

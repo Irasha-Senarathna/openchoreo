@@ -446,8 +446,7 @@ def test_a_new_check_without_a_rule_in_mind_is_guided_step_by_step():
 
 @pytest.mark.parametrize(("experience", "words"), [
     ("beginner", "The user is new to checks."),
-    ("intermediate", "The user knows what they want."),
-    ("expert", "The user knows checks well."),
+    ("experienced", "The user is familiar with checks."),
 ])
 def test_the_prompt_suits_the_users_experience(experience, words):
     assert words in _render(experience=experience)
@@ -456,7 +455,7 @@ def test_the_prompt_suits_the_users_experience(experience, words):
 def test_no_experience_adds_no_level():
     prompt = _render()
     assert "The user is new to checks." not in prompt
-    assert "The user knows checks well." not in prompt
+    assert "The user is familiar with checks." not in prompt
 
 
 def test_how_to_write_a_check_is_taught_not_answered_with_the_facts():

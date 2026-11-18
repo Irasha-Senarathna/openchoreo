@@ -216,34 +216,25 @@ _WELCOME_LEVELS = {
         "rule (you see it before anything is saved), Test it (on a component), Save it (as "
         "a draft, or publish it)."
     ),
-    "intermediate": (
-        "The user knows what they want. One short sentence in `summary`. Add one section "
-        "\"What you can check\": one line per area the \"Available facts\" cover, up to 4 "
-        "— `label` the area in plain words, `value` what it looks at."
-    ),
-    "expert": (
-        "The user knows checks well. Title it like \"Check authoring\", and one short "
-        "sentence in `summary`. Add one section \"Facts you can use\": up to 8 lines, "
-        "`label` the fact name exactly as in the \"Available facts\" table, `value` its "
-        "kind of value (e.g. \"boolean\", \"integer\", \"public / private / internal\"). "
-        "Fact names are fine in this card."
+    "experienced": (
+        "The user is familiar with checks. Title it like \"Let's write your check\", and "
+        "one short sentence in `summary`. Add one section \"Facts you can use\": up to 8 "
+        "lines from the \"Available facts\", `label` what the fact measures in plain words, "
+        "`value` its kind of value (e.g. \"Yes / No\", \"a number\", \"public, private or "
+        "internal\")."
     ),
 }
 
 # The options under a new check's welcome, set by code for each level so
-# they are the same every time (NEW_CHECK_QUESTIONS in checkAuthoringWelcome.ts).
+# they are the same every time.
 _NEW_WELCOME_CHOICES = {
     "beginner": [
         "Help me understand security checks",
         "Guide me through creating my first check",
     ],
-    "intermediate": [
-        "What security checks can I create?",
-        "Show me how to write a check using available facts",
-    ],
-    "expert": [
+    "experienced": [
         "Show me available facts and operators",
-        "Help me create a check using specific facts and conditions",
+        "Help me write a check from my description",
     ],
 }
 
@@ -258,11 +249,11 @@ _LEVELS_NOTE = (
     "work?\"). `summary`: one or two lively sentences on what you will do together — "
     "turn a rule in plain words into a check{about} — ending with a question on how "
     "they would like to work. Then one section labelled \"Ways to work\" with exactly "
-    "three lines, `label` exactly \"New to checks\", \"I know what I want\" and "
-    "\"Expert\", each `value` one short, friendly sentence (under 12 words) in the user's "
-    "voice, saying what they want from you that way (e.g. \"Walk me through it, with "
-    "examples\"). Offer nothing beyond these three ways. No choices, no rule block, no "
-    "fact names."
+    "two lines, `label` exactly \"New to checks\" and \"I'm familiar with checks\", each "
+    "`value` one short, friendly sentence (under 12 words) in the user's voice, saying "
+    "what they want from you that way (e.g. \"Walk me through it, with examples\", "
+    "\"Show me the facts; I'll describe or write the rule\"). Offer nothing beyond these "
+    "two ways. No choices, no rule block, no fact names."
 )
 
 

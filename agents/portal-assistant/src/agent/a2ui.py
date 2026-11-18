@@ -389,7 +389,7 @@ def _words(text: str | None, limit: int) -> str:
 
 # The levels a check authoring user picks from, in the drawer's order and
 # words (EXPERIENCE_LEVELS in ExperiencePicker.tsx).
-LEVEL_LABELS = ("New to checks", "I know what I want", "Expert")
+LEVEL_LABELS = ("New to checks", "I'm familiar with checks")
 
 
 def level_card_surface(raw: dict[str, Any] | None) -> dict[str, Any] | None:
