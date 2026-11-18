@@ -1732,3 +1732,21 @@ def test_ideas_come_with_a_reason_and_an_example():
 def test_a_new_check_has_no_open_change_phase():
     chat = [{"role": "user", "content": "Add another condition"}]
     assert orchestrator._edit_phase(chat, {"case_type": "check_authoring"}) != "discuss"
+
+
+async def test_an_edit_chat_welcome_offers_the_three_options(monkeypatch):
+    # Whatever the model suggests: the same three as the drawer's own welcome.
+    events, _built = await _turn(
+        monkeypatch, [{"role": "user", "content": "Hi"}], "Welcome!",
+        scope={**_EDIT_SCOPE, "welcome": True}, card=_WELCOME_CARD,
+    )
+
+    (event,) = _questions(events)
+    assert [
+        c["action"]["event"]["userMessage"] for c in _components(event) if c["component"] == "PickRow"
+    ] == [
+        "Explain what this check tests",
+        "Make this check stricter or add a condition",
+        "Suggest ways to improve this check",
+    ]
+    assert "Leave `choices` empty" in orchestrator._welcome_note(_EDIT_SCOPE)

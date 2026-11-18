@@ -384,7 +384,11 @@ def _words(text: str | None, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-def reply_card_surface(raw: dict[str, Any] | None, check_name: str | None) -> dict[str, Any] | None:
+def reply_card_surface(
+    raw: dict[str, Any] | None,
+    check_name: str | None,
+    fixed_choices: list[str] | None = None,
+) -> dict[str, Any] | None:
     """The card the model filled for a check authoring reply, or None when
     it has no title or summary (the reply then gets the message card).
 
@@ -421,12 +425,17 @@ def reply_card_surface(raw: dict[str, Any] | None, check_name: str | None) -> di
                 "lines": [row["id"] for row in rows],
             })
             lines += rows
-    choices = [
-        _pick("PickRow", i, Pick(_words(c.label, 60), _words(c.message, 300)), "choice")
-        for i, c in enumerate(
-            [c for c in card.choices if c.label.strip() and c.message.strip()][:_MAX_CHOICES],
-        )
-    ]
+    # ``fixed_choices`` set by code (an edit welcome's options) replace the
+    # model's, each sending its own words.
+    picks = (
+        [Pick(text, text) for text in fixed_choices]
+        if fixed_choices is not None
+        else [
+            Pick(_words(c.label, 60), _words(c.message, 300))
+            for c in card.choices if c.label.strip() and c.message.strip()
+        ][:_MAX_CHOICES]
+    )
+    choices = [_pick("PickRow", i, pick, "choice") for i, pick in enumerate(picks)]
     # Choices always come with a box to type your own answer; the model's
     # ``ask`` words it, or adds the box to a question without choices.
     ask = _words(card.ask, 80)

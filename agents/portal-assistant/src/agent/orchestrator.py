@@ -194,9 +194,16 @@ _WELCOME_NOTE = (
     "assistant{editing}. Write the welcome in `card`, and the same words in `message`: "
     "one or two friendly sentences on what you can do here — draft a check from plain "
     "words, find the right fact, test it on a component, then save it as a draft or "
-    "publish it{about}. {level} Offer the two most useful first steps as `choices`: "
-    "{first_steps}. No rule block."
+    "publish it{about}. {level} {first_steps} No rule block."
 )
+
+# The options under an edit chat's welcome, set by code: the same three as
+# the drawer's own welcome (EDIT_CHECK_QUESTIONS in checkAuthoringWelcome.ts).
+_EDIT_WELCOME_CHOICES = [
+    "Explain what this check tests",
+    "Make this check stricter or add a condition",
+    "Suggest ways to improve this check",
+]
 
 # How the welcome suits the experience the user picked (scope.experience).
 _WELCOME_LEVELS = {
@@ -240,13 +247,16 @@ def _welcome_note(scope: dict[str, Any]) -> str:
             editing=" to change this check",
             about=", and what this check checks now, in plain words",
             level=level,
-            first_steps="two useful changes or questions about this check",
+            first_steps="Leave `choices` empty: the portal adds the options.",
         )
     return _WELCOME_NOTE.format(
         editing="",
         about="",
         level=level,
-        first_steps=_WELCOME_FIRST_STEPS.get(experience, _WELCOME_FIRST_STEPS_DEFAULT),
+        first_steps=(
+            "Offer the two most useful first steps as `choices`: "
+            f"{_WELCOME_FIRST_STEPS.get(experience, _WELCOME_FIRST_STEPS_DEFAULT)}."
+        ),
     )
 
 
@@ -768,7 +778,12 @@ async def stream_chat(
                 # the model filled, or else its text in a card, so every
                 # reply looks the same.
                 if surface is None:
-                    surface = reply_card_surface(card, check_name)
+                    surface = reply_card_surface(
+                        card, check_name,
+                        _EDIT_WELCOME_CHOICES
+                        if edit_phase == "welcome" and (scope or {}).get("check_id")
+                        else None,
+                    )
                 if surface is None and message.strip():
                     surface = message_card_surface(message)
             if surface:
