@@ -438,7 +438,7 @@ _CARD = {
     ]}],
     "choices": [
         {"label": "Make it 3", "message": "Make the required approvals 3 or more"},
-        {"label": "", "message": "dropped: no label"},
+        {"label": "Dropped", "message": ""},
     ],
     "ask": "Or type a change",
 }
@@ -461,7 +461,10 @@ def test_the_reply_card():
         ("Branch protected", "Yes"), ("Approving reviews required", "2 or more"),
     ]
     (choice,) = [components[i] for i in root["choices"]]
-    assert (choice["component"], choice["label"]) == ("PickRow", "Make it 3")
+    # It shows exactly the words it sends.
+    assert (choice["component"], choice["label"]) == (
+        "PickRow", "Make the required approvals 3 or more",
+    )
     assert choice["action"]["event"]["userMessage"] == "Make the required approvals 3 or more"
     (answer,) = [components[i] for i in root["answer"]]
     assert answer["component"] == "AskField"
@@ -673,7 +676,9 @@ def test_a_reply_card_with_null_parts_is_still_shown():
 
     assert components["root"]["component"] == "ReplyCard"
     assert components["root"]["sections"] == []
-    assert [components[i]["label"] for i in components["root"]["choices"]] == ["Code access"]
+    assert [components[i]["label"] for i in components["root"]["choices"]] == [
+        "I want a check about code access",
+    ]
 
 
 def test_a_list_to_pick_from_offers_up_to_four_choices():

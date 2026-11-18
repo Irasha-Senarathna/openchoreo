@@ -469,15 +469,18 @@ def reply_card_surface(
             })
             lines += rows
     # ``fixed_choices`` set by code (an edit welcome's options) replace the
-    # model's, each sending its own words.
-    picks = (
-        [Pick(text, text) for text in fixed_choices]
-        if fixed_choices is not None
-        else [
-            Pick(_words(c.label, 60), _words(c.message, 300))
-            for c in card.choices if c.label.strip() and c.message.strip()
-        ][:_MAX_CHOICES if card.sections else _MAX_LIST_CHOICES]
-    )
+    # model's. Every option shows exactly the words it sends (its
+    # ``message``), so what is ticked is what the chat shows as sent.
+    picks = [
+        Pick(text, text)
+        for text in (
+            fixed_choices
+            if fixed_choices is not None
+            else [
+                _words(c.message, 160) for c in card.choices if c.message.strip()
+            ][:_MAX_CHOICES if card.sections else _MAX_LIST_CHOICES]
+        )
+    ]
     choices = [_pick("PickRow", i, pick, "choice") for i, pick in enumerate(picks)]
     # Choices always come with a box to type your own answer; the model's
     # ``ask`` words it, or adds the box to a question without choices.
