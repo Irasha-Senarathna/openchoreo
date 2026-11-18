@@ -1479,3 +1479,77 @@ async def test_a_new_check_shows_only_its_own_steps(monkeypatch):
         "Drafting the check",
     ]
     assert not any(ev["type"] == "dry_run_result" for ev in events)
+
+
+# ── "add … too": the proposal keeps the current conditions ───────────
+
+_PROTECTED_SCOPE = {
+    **_EDIT_SCOPE,
+    "current_rule": json.dumps({"all": [
+        {"fact": "githubBranchProtected", "operator": "equal", "value": True},
+    ]}),
+}
+_ADD_PRIVATE = [
+    {"role": "user", "content": "Make this check stricter"},
+    {"role": "assistant", "content": "What should change? The rule checks that the branch is protected."},
+    {"role": "user", "content": "add repo must be private too"},
+]
+_ONLY_PRIVATE = (
+    "**What I understood:** You want the repository to be private.\n\n"
+    "**Proposed rule:** `githubVisibility` `equal` `private`\n\nShall I change it to that?"
+)
+_BOTH = (
+    "**What I understood:** You want to add a private-repository requirement.\n\n"
+    "**Proposed rule:** `githubBranchProtected` `equal` `true` AND "
+    "`githubVisibility` `equal` `private`\n\n"
+    "Shall I add it, so the default branch must be protected and the repository must be private?"
+)
+
+
+@pytest.mark.parametrize(("text", "adds"), [
+    ("add repo must be private too", True),
+    ("also check that the repo is private", True),
+    ("make it private as well", True),
+    ("make it private instead", False),
+    ("remove branch protection and add visibility", False),
+    ("make it stricter", False),
+])
+def test_asks_to_add(text, adds):
+    assert orchestrator._asks_to_add(text) is adds
+
+
+async def test_an_added_condition_keeps_the_current_ones(monkeypatch):
+    # The model dropped branch protection: one round to keep it and ask.
+    agent = _RewriteAgent(reply=_BOTH)
+
+    events, _built = await _turn(
+        monkeypatch, _ADD_PRIVATE, _ONLY_PRIVATE, scope=_PROTECTED_SCOPE, agent=agent,
+    )
+
+    (history,) = agent.calls
+    assert history[-2] == {"role": "assistant", "content": _ONLY_PRIVATE}
+    assert history[-1]["content"] == orchestrator._KEEP_CONDITIONS_NOTE
+    assert _done_message(events) == _BOTH
+
+
+async def test_a_rewrite_that_still_drops_a_condition_is_not_used(monkeypatch):
+    agent = _RewriteAgent(reply=_ONLY_PRIVATE.replace("Shall I", "Should I"))
+
+    events, _built = await _turn(
+        monkeypatch, _ADD_PRIVATE, _ONLY_PRIVATE, scope=_PROTECTED_SCOPE, agent=agent,
+    )
+
+    assert len(agent.calls) == 1
+    assert _done_message(events) == _ONLY_PRIVATE
+
+
+async def test_a_replacement_the_user_asked_for_is_left_alone(monkeypatch):
+    agent = _RewriteAgent(reply=_BOTH)
+    chat = [*_ADD_PRIVATE[:2], {"role": "user", "content": "make it private instead"}]
+
+    events, _built = await _turn(
+        monkeypatch, chat, _ONLY_PRIVATE, scope=_PROTECTED_SCOPE, agent=agent,
+    )
+
+    assert agent.calls == []
+    assert _done_message(events) == _ONLY_PRIVATE

@@ -407,3 +407,11 @@ def test_a_dry_run_only_when_this_request_asks_for_one():
     )
     assert "a component named for an earlier change or test doesn't count" in editing
     assert "named a component in this conversation" not in editing
+
+
+def test_an_added_condition_keeps_the_others_and_is_confirmed():
+    prompt = _render(
+        available_fact_retrievers=_RETRIEVERS, check_id="abc-123", current_rule=_RULE,
+    )
+    assert "keep **every** condition of the current rule exactly as it is" in prompt
+    assert "Ask one question that names both" in prompt

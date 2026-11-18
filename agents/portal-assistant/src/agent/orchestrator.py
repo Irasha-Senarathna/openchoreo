@@ -173,6 +173,31 @@ _NOT_APPROVED_NOTE = (
     "proposal. If it asks for a change, reply with a confirmation question for that "
     "change. Don't write the edited rule."
 )
+# "add …", "also …", "… too": the user adds a condition to the rule. With
+# "instead", "replace" or "remove" it's another kind of change.
+_ADD_RE = re.compile(
+    r"\b(?:add|adding|also|too|as well|plus|in addition|additionally)\b", re.IGNORECASE,
+)
+_NOT_ADD_RE = re.compile(r"\b(?:instead|replace|rather than|remove|drop|delete)\b", re.IGNORECASE)
+_KEEP_CONDITIONS_NOTE = (
+    "[Automatic check — not written by the user] The user asked to add a condition, not to "
+    "replace the rule: keep every condition of the current rule exactly as it is and add "
+    "the new one under `all`. Write your reply again as a confirmation that shows the whole "
+    "proposed rule and asks the user whether to add it, so both must pass. Don't write the "
+    "edited rule in a code block."
+)
+
+
+def _asks_to_add(text: str) -> bool:
+    """Whether the user's message adds a condition ("add …", "… too") rather
+    than replacing or removing one."""
+    return bool(_ADD_RE.search(text)) and not _NOT_ADD_RE.search(text)
+
+
+def _drops_a_condition(reply: str, scope: dict[str, Any] | None) -> bool:
+    """Whether a Step 1 proposal removes a condition of the current rule."""
+    view = change_view(reply, scope or {})
+    return bool(view and any(row.state == "removed" for row in view.rows))
 
 
 def _edits_saved_rule(scope: dict[str, Any] | None) -> bool:
@@ -443,6 +468,39 @@ async def stream_chat(
                     message, card = rewritten, None
                 else:
                     logger.info("Edit reply kept: the rewrite failed or still has a rule")
+
+            # The user asked to add a condition, but the proposal drops one
+            # of the current rule's: one round for the model to keep them all
+            # and ask whether to add it.
+            latest_text = (
+                messages[-1].get("content") or ""
+                if messages and messages[-1].get("role") == "user" else ""
+            )
+            if (
+                edit_phase == "propose"
+                and _asks_to_add(latest_text)
+                and _drops_a_condition(message, scope)
+            ):
+                yield _emit_event({
+                    "type": "tool_call",
+                    "tool": "keep_conditions",
+                    "activeForm": _writing_label(edit_phase, scope),
+                })
+                rewritten = await _rewrite_reply(
+                    agent, stamped_messages, message, _KEEP_CONDITIONS_NOTE, must_contain="?",
+                )
+                if (
+                    rewritten
+                    and not RULE_FENCE_RE.search(rewritten)
+                    and not _drops_a_condition(rewritten, scope)
+                ):
+                    logger.info("Edit reply rewritten to keep the current conditions")
+                    message, card = rewritten, None
+                else:
+                    logger.warning(
+                        "Edit reply drops a condition the user asked to keep: the rewrite "
+                        "failed or still drops it",
+                    )
 
             # The prompt's "Step 1 — confirm the change" style headings mean
             # nothing to the user; the model sometimes copies them anyway.
