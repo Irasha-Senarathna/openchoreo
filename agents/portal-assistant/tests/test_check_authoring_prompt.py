@@ -457,3 +457,10 @@ def test_no_experience_adds_no_level():
     prompt = _render()
     assert "The user is new to checks." not in prompt
     assert "The user knows checks well." not in prompt
+
+
+def test_how_to_write_a_check_is_taught_not_answered_with_the_facts():
+    prompt = _render(available_fact_retrievers=_RETRIEVERS)
+    assert "**Teach how to write a check, don't list the facts.**" in prompt
+    assert '"Show me how to write a check using available facts"' in prompt
+    assert "never show the facts list for it" in prompt
