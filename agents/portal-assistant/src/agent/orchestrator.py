@@ -363,7 +363,7 @@ async def stream_chat(
             tool_errors: list[ToolError] = []
             async for ev in _yield_chunks(
                 agent, stamped_messages, parser, stream_text=stream_text, dry_runs=dry_runs,
-                scope=scope,
+                scope=scope, writing_label=_writing_label(edit_phase, scope),
                 tool_errors=tool_errors,
             ):
                 yield ev
@@ -433,7 +433,7 @@ async def stream_chat(
                 yield _emit_event({
                     "type": "tool_call",
                     "tool": "ask_first",
-                    "activeForm": _WRITING_LABEL,
+                    "activeForm": _writing_label(edit_phase, scope),
                 })
                 rewritten = await _rewrite_reply(
                     agent, stamped_messages, message, _STEP1_NOTE, must_contain="?",
@@ -647,6 +647,7 @@ async def _yield_chunks(
     dry_runs: list[DryRun] | None = None,
     tool_errors: list[ToolError] | None = None,
     scope: dict[str, Any] | None = None,
+    writing_label: str | None = None,
 ) -> AsyncIterator[str]:
     """Stream LangChain agent chunks and emit per-chunk NDJSON events.
 
@@ -665,7 +666,8 @@ async def _yield_chunks(
     drawer paints text as it arrives. With ``stream_text=False`` the
     parser still reads every chunk but no ``message_chunk`` is sent;
     the text arrives only in ``done``, and a ``write_reply`` tool_call
-    tells the drawer when the model starts writing it.
+    labelled ``writing_label`` (default "Writing the reply") tells the
+    drawer when the model starts writing it.
 
     Each dry_run_check result is added to ``dry_runs``, with the component
     and rule from its call, and sent at once as a ``dry_run_result`` event
@@ -782,7 +784,8 @@ async def _yield_chunks(
             if pushed and not stream_text and not writing:
                 writing = True
                 yield _emit_event({
-                    "type": "tool_call", "tool": "write_reply", "activeForm": _WRITING_LABEL,
+                    "type": "tool_call", "tool": "write_reply",
+                    "activeForm": writing_label or _WRITING_LABEL,
                 })
 
             # One flush per outer chunk — keeps the event rate proportional
@@ -879,6 +882,24 @@ _TOOL_LABELS = {
     "get_check": "Looking at existing checks",
 }
 _WRITING_LABEL = "Writing the reply"
+# The last step of a held-back reply, by what the request is, so the drawer
+# shows the step the user asked for (see _writing_label).
+_WRITING_LABELS = {
+    "propose": "Working out the change",
+    "apply": "Writing the change",
+    "test": "Writing up the test",
+}
+
+
+def _writing_label(edit_phase: str | None, scope: dict[str, Any] | None) -> str:
+    """What the drawer says while the model writes the reply: the step of an
+    edit or a test, drafting a new check, or else just writing the reply."""
+    if edit_phase in _WRITING_LABELS:
+        return _WRITING_LABELS[edit_phase]
+    scope = scope or {}
+    if scope.get("case_type") == "check_authoring" and not scope.get("check_id"):
+        return "Drafting the check"
+    return _WRITING_LABEL
 
 
 def _active_form(tool_name: str) -> str:

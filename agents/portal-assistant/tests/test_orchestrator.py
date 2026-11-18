@@ -1252,6 +1252,8 @@ async def test_a_test_of_an_unsaved_draft_ends_in_its_save_card(monkeypatch):
     assert built == [_DRAFTED]
     assert _confirmation(events)["tested"] is True
     assert len(_save_cards(events)) == 1 and _questions(events) == []
+    steps = [json.loads(ev) for ev in events if '"tool_call"' in ev]
+    assert [ev["activeForm"] for ev in steps] == ["Writing up the test"]
 
 
 async def test_a_check_tested_as_it_is_drafted_gets_a_tested_save_card(monkeypatch):
@@ -1452,3 +1454,28 @@ async def test_a_dry_run_result_is_sent_as_soon_as_it_comes_back(monkeypatch):
     # Before the model even starts writing the reply.
     assert kinds.index("dry_run_result") < kinds.index("write_reply") < kinds.index("done")
     assert events[kinds.index("dry_run_result")]["status"] == "failed"
+
+
+@pytest.mark.parametrize(("edit_phase", "scope", "label"), [
+    (None, {"case_type": "check_authoring"}, "Drafting the check"),
+    ("propose", _EDIT_SCOPE, "Working out the change"),
+    ("apply", _EDIT_SCOPE, "Writing the change"),
+    ("test", {"case_type": "check_authoring"}, "Writing up the test"),
+    (None, {"case_type": "build_failure"}, "Writing the reply"),
+])
+def test_the_last_step_is_named_by_the_request(edit_phase, scope, label):
+    assert orchestrator._writing_label(edit_phase, scope) == label
+
+
+async def test_a_new_check_shows_only_its_own_steps(monkeypatch):
+    # Nothing was tested, so no test step: just drafting the check.
+    events = [
+        json.loads(ev) for ev in await _tools_turn(
+            monkeypatch, [("validate_check", "success", '{"valid": true}')], reply=_DRAFTED,
+        )
+    ]
+
+    assert [ev["activeForm"] for ev in events if ev["type"] == "tool_call"] == [
+        "Drafting the check",
+    ]
+    assert not any(ev["type"] == "dry_run_result" for ev in events)

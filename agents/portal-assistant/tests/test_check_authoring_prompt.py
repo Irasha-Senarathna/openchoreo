@@ -394,3 +394,16 @@ def test_other_prompts_have_no_reply_card():
     )
 
     assert "### Reply card" not in prompt
+
+
+def test_a_dry_run_only_when_this_request_asks_for_one():
+    # A component named for an earlier test isn't tested again on its own.
+    new_check = _render(available_fact_retrievers=_RETRIEVERS)
+    assert "does the user's latest message name an entity to test on" in new_check
+    assert "A component named in an earlier message doesn't count" in new_check
+
+    editing = _render(
+        available_fact_retrievers=_RETRIEVERS, check_id="abc-123", current_rule=_RULE,
+    )
+    assert "a component named for an earlier change or test doesn't count" in editing
+    assert "named a component in this conversation" not in editing
