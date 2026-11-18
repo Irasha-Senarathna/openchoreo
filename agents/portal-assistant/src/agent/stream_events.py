@@ -110,8 +110,10 @@ class ConfirmationRequiredEvent(_StreamEventBase):
     ``text_changes``; new checks carry ``description``, ``fact_ids``,
     ``category``, ``tier`` and ``applies_to``. ``valid`` and ``problems`` come from
     Backstage's validator; a card with problems shows them and offers no
-    save buttons. ``tested`` is set when the change was tested on a component
-    in this turn: the card then offers only to save, not to test again."""
+    save buttons. A card first offers a test on a component, and the save
+    buttons come with the next card: ``tested`` is set when the change was
+    tested in this turn, ``test_skipped`` when the user skipped the test or
+    asked to save; the card then offers only to save."""
 
     type: Literal["confirmation_required"] = "confirmation_required"
     token: str
@@ -132,6 +134,7 @@ class ConfirmationRequiredEvent(_StreamEventBase):
     problems: list[str] = []
     # None (left off the wire) unless tested, so other cards are unchanged.
     tested: bool | None = None
+    test_skipped: bool | None = None
 
 
 class A2UIEvent(_StreamEventBase):

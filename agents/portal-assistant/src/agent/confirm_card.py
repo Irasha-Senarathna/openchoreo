@@ -52,6 +52,13 @@ _SAVE_REQUEST_RE = re.compile(
     re.IGNORECASE,
 )
 
+# The save card's "Skip the test": straight to saving, without a test.
+_SKIP_TEST_RE = re.compile(
+    r"(?:skip (?:the )?test(?:ing)?|(?:save|continue) (?:it )?without (?:a )?test(?:ing)?|"
+    r"no test(?:ing)?(?: needed)?)[.!]*",
+    re.IGNORECASE,
+)
+
 SAVE_REQUEST_REPLY = "Here's the change, ready to save — pick an option on the card below."
 
 
@@ -179,23 +186,27 @@ async def card_for_save_request(
     user_sub: str,
     backstage_token: str | None,
 ) -> dict[str, Any] | None:
-    """The confirm card again when the user just asks to save, or None.
+    """The confirm card again, ready to save, when the user just asks to
+    save or to skip the test, or None.
 
     Built from the previous assistant reply (the drafted check or edited
     rule the user is answering), so "save this" gets the card without a
-    model call. None when the latest turn says more than that, or the
-    previous reply has no rule.
+    model call. The card skips its test step (``test_skipped``): it offers
+    only the save buttons. None when the latest turn says more than that,
+    or the previous reply has no rule.
     """
     if not messages or messages[-1].get("role") != "user":
         return None
-    if not _SAVE_REQUEST_RE.fullmatch((messages[-1].get("content") or "").strip()):
+    latest = (messages[-1].get("content") or "").strip()
+    if not (_SAVE_REQUEST_RE.fullmatch(latest) or _SKIP_TEST_RE.fullmatch(latest)):
         return None
     previous = next((m for m in reversed(messages[:-1]) if m.get("role") == "assistant"), None)
     if previous is None:
         return None
-    return await build_confirmation(
+    card = await build_confirmation(
         previous.get("content") or "", scope, user_sub=user_sub, backstage_token=backstage_token,
     )
+    return {**card, "test_skipped": True} if card else None
 
 
 async def _new_check_card(

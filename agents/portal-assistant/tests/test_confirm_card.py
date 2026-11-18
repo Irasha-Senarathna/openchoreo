@@ -449,6 +449,18 @@ async def test_a_plain_save_request_gets_the_card_from_the_previous_reply(_backs
     assert card["kind"] == "update"
     assert json.loads(card["new_rule"]) == _NEW_RULE
     assert [name for name, _ in _backstage["calls"]] == ["get_check", "validate_check"]
+    # Asked to save: the card offers the save buttons, not the test first.
+    assert card["test_skipped"] is True
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    ["Skip the test", "skip testing", "Save it without testing", "continue without a test", "no test"],
+)
+async def test_skipping_the_test_gets_the_card_ready_to_save(_backstage, request_text):
+    card = await _save_card(_history(request_text))
+
+    assert card["kind"] == "update" and card["test_skipped"] is True
 
 
 async def test_a_new_check_can_be_saved_the_same_way():

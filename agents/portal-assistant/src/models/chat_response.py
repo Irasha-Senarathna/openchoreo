@@ -62,7 +62,8 @@ class CardChoice(_CardPart):
 class ReplyCard(_CardPart):
     """How the portal shows a check authoring reply that has no rule block.
     It is shown instead of ``message``, so it must say everything the user
-    needs. Plain words only: no fact names, operators, backticks or Markdown."""
+    needs. Plain words only: no fact names, operators, backticks or Markdown,
+    unless the system prompt says the user knows checks well."""
 
     title: str = Field(default="", description="2-6 words naming what the reply is about.")
     summary: str = Field(

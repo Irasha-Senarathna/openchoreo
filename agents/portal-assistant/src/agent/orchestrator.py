@@ -205,15 +205,28 @@ _EDIT_WELCOME_CHOICES = [
     "Suggest ways to improve this check",
 ]
 
-# How the welcome suits the experience the user picked (scope.experience).
+# How the welcome suits the experience the user picked (scope.experience):
+# each level gets its own card, not the same one in other words.
 _WELCOME_LEVELS = {
     "beginner": (
-        "The user is new to checks: say in plain words what a check is, and that you will "
-        "go one step at a time."
+        "The user is new to checks. Title it like \"Let's write your first check\". In "
+        "`summary`, say in plain words what a check is, with one example from the "
+        "\"Available facts\", and that you will go one step at a time. Add one section "
+        "\"How it works\" with four lines: Describe it (in your own words), I draft the "
+        "rule (you see it before anything is saved), Test it (on a component), Save it (as "
+        "a draft, or publish it)."
     ),
-    "intermediate": "The user knows what they want: keep it to one or two short sentences.",
+    "intermediate": (
+        "The user knows what they want. One short sentence in `summary`. Add one section "
+        "\"What you can check\": one line per area the \"Available facts\" cover, up to 4 "
+        "— `label` the area in plain words, `value` what it looks at."
+    ),
     "expert": (
-        "The user knows checks well: one short sentence; fact names and operators are fine."
+        "The user knows checks well. Title it like \"Check authoring\", and one short "
+        "sentence in `summary`. Add one section \"Facts you can use\": up to 8 lines, "
+        "`label` the fact name exactly as in the \"Available facts\" table, `value` its "
+        "kind of value (e.g. \"boolean\", \"integer\", \"public / private / internal\"). "
+        "Fact names are fine in this card."
     ),
 }
 _WELCOME_LEVEL_DEFAULT = (
@@ -226,9 +239,13 @@ _WELCOME_FIRST_STEPS = {
         "one that starts a guided walk-through (e.g. \"Help me write a security check\") "
         "and one that explains what a check is (e.g. \"What is a check?\")"
     ),
+    "intermediate": (
+        "one that guides (e.g. \"Help me choose a check\") and one concrete check in plain "
+        "words (e.g. \"Repos must be private\")"
+    ),
     "expert": (
-        "two concrete checks someone who knows checks could send at once (e.g. \"Repos must "
-        "be private\")"
+        "two concrete rules that name a fact and a value, sent to be drafted at once (e.g. "
+        "\"githubRequiredApprovingReviewCount >= 2\")"
     ),
 }
 _WELCOME_FIRST_STEPS_DEFAULT = (

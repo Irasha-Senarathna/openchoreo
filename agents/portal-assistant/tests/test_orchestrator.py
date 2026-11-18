@@ -1691,14 +1691,16 @@ async def test_a_welcome_written_only_in_its_card_is_shown(monkeypatch):
 
 
 @pytest.mark.parametrize(("experience", "words"), [
-    ("beginner", "What is a check?"),
-    ("intermediate", "Help me write a security check"),
-    ("expert", "fact names and operators are fine"),
-    (None, "suits someone new"),
+    ("beginner", ['"How it works"', "What is a check?"]),
+    ("intermediate", ['"What you can check"', "Repos must be private"]),
+    ("expert", ['"Facts you can use"', "githubRequiredApprovingReviewCount >= 2"]),
+    (None, ["suits someone new"]),
 ])
 def test_the_welcome_suits_the_users_experience(experience, words):
+    # Each level gets its own card, not the same one in other words.
     scope = {"case_type": "check_authoring", "experience": experience}
-    assert words in orchestrator._welcome_note(scope)
+    note = orchestrator._welcome_note(scope)
+    assert all(w in note for w in words)
 
 
 @pytest.mark.parametrize("latest", [
