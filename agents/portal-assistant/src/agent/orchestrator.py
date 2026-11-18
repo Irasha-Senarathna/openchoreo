@@ -988,6 +988,8 @@ async def _yield_chunks(
                         ))
                     else:
                         tool_errors.clear()
+                if getattr(chunk, "name", None) in _RULE_TOOLS:
+                    checked_rule = True
                 if dry_runs is not None and getattr(chunk, "name", None) == "dry_run_check":
                     run = read_dry_run(
                         call_args.get(getattr(chunk, "tool_call_id", None) or ""),
