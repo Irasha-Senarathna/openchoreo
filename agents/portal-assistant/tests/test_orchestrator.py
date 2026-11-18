@@ -1686,3 +1686,14 @@ async def test_a_welcome_written_only_in_its_card_is_shown(monkeypatch):
     assert _components(event)[0]["title"] == "I can help you write checks"
     done = json.loads(events[-1])
     assert done["type"] == "done" and done["message"].startswith("I can help you write checks")
+
+
+@pytest.mark.parametrize(("experience", "words"), [
+    ("beginner", "What is a check?"),
+    ("intermediate", "Help me write a security check"),
+    ("expert", "fact names and operators are fine"),
+    (None, "suits someone new"),
+])
+def test_the_welcome_suits_the_users_experience(experience, words):
+    scope = {"case_type": "check_authoring", "experience": experience}
+    assert words in orchestrator._welcome_note(scope)

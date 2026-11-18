@@ -191,30 +191,62 @@ _KEEP_CONDITIONS_NOTE = (
 # The welcome of a check authoring chat, asked for when it opens.
 _WELCOME_NOTE = (
     "[Automatic note — not written by the user] The user just opened the check "
-    "assistant{editing}. Write the welcome in `card`, and the same words in `message`: one or two friendly sentences on "
-    "what you can do here — draft a check from plain words, find the right fact, test it "
-    "on a component, then save it as a draft or publish it{about}. Keep it short, so it "
-    "suits someone new without slowing down someone who knows checks. Offer the two most "
-    "useful first steps as `choices`: {first_steps}. No rule block."
+    "assistant{editing}. Write the welcome in `card`, and the same words in `message`: "
+    "one or two friendly sentences on what you can do here — draft a check from plain "
+    "words, find the right fact, test it on a component, then save it as a draft or "
+    "publish it{about}. {level} Offer the two most useful first steps as `choices`: "
+    "{first_steps}. No rule block."
+)
+
+# How the welcome suits the experience the user picked (scope.experience).
+_WELCOME_LEVELS = {
+    "beginner": (
+        "The user is new to checks: say in plain words what a check is, and that you will "
+        "go one step at a time."
+    ),
+    "intermediate": "The user knows what they want: keep it to one or two short sentences.",
+    "expert": (
+        "The user knows checks well: one short sentence; fact names and operators are fine."
+    ),
+}
+_WELCOME_LEVEL_DEFAULT = (
+    "Keep it short, so it suits someone new without slowing down someone who knows checks."
+)
+
+# The first steps a new check's welcome offers, by experience.
+_WELCOME_FIRST_STEPS = {
+    "beginner": (
+        "one that starts a guided walk-through (e.g. \"Help me write a security check\") "
+        "and one that explains what a check is (e.g. \"What is a check?\")"
+    ),
+    "expert": (
+        "two concrete checks someone who knows checks could send at once (e.g. \"Repos must "
+        "be private\")"
+    ),
+}
+_WELCOME_FIRST_STEPS_DEFAULT = (
+    "one that guides someone new (e.g. \"Help me write a security check\") and one "
+    "concrete check someone who knows what they want could send (e.g. \"Repos must "
+    "be private\")"
 )
 
 
 def _welcome_note(scope: dict[str, Any]) -> str:
     """What the model is asked for when a check authoring chat opens."""
+    experience = scope.get("experience") or ""
+    level = _WELCOME_LEVELS.get(experience, _WELCOME_LEVEL_DEFAULT)
     if scope.get("check_id"):
         return _WELCOME_NOTE.format(
             editing=" to change this check",
             about=", and what this check checks now, in plain words",
+            level=level,
             first_steps="two useful changes or questions about this check",
         )
     return _WELCOME_NOTE.format(
         editing="",
         about="",
-        first_steps=(
-            "one that guides someone new (e.g. \"Help me write a security check\") and one "
-            "concrete check someone who knows what they want could send (e.g. \"Repos must "
-            "be private\")"
-        ),
+        level=level,
+        first_steps=_WELCOME_FIRST_STEPS.get(experience, _WELCOME_FIRST_STEPS_DEFAULT),
     )
 
 

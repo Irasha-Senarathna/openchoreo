@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Tests for the CHECK AUTHORING branch of perch_prompt.j2 — new vs. editing."""
+import pytest
+
 from src.templates import render
 
 _RETRIEVERS = [
@@ -437,3 +439,18 @@ def test_a_new_check_without_a_rule_in_mind_is_guided_step_by_step():
         available_fact_retrievers=_RETRIEVERS, check_id="abc-123", current_rule=_RULE,
     )
     assert "Guide a user who has no rule in mind yet" not in editing
+
+
+@pytest.mark.parametrize(("experience", "words"), [
+    ("beginner", "The user is new to checks."),
+    ("intermediate", "The user knows what they want."),
+    ("expert", "The user knows checks well."),
+])
+def test_the_prompt_suits_the_users_experience(experience, words):
+    assert words in _render(experience=experience)
+
+
+def test_no_experience_adds_no_level():
+    prompt = _render()
+    assert "The user is new to checks." not in prompt
+    assert "The user knows checks well." not in prompt

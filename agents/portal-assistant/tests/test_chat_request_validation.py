@@ -246,3 +246,10 @@ def test_scope_carries_the_welcome_flag():
 
     assert ChatScope.model_validate({"caseType": "check_authoring", "welcome": True}).welcome is True
     assert ChatScope.model_validate({"caseType": "check_authoring"}).welcome is None
+
+
+def test_scope_carries_the_users_experience():
+    scope = ChatScope.model_validate({"caseType": "check_authoring", "experience": "expert"})
+    assert scope.experience == "expert"
+    with pytest.raises(ValidationError):
+        ChatScope.model_validate({"caseType": "check_authoring", "experience": "guru"})

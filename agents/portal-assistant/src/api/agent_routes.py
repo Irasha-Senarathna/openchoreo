@@ -275,6 +275,9 @@ class ChatScope(BaseModel):
     # Set by the drawer when a check authoring chat opens: the reply is the
     # assistant's welcome, not an answer to the message (see stream_chat).
     welcome: bool | None = None
+    # How much the user knows about checks, picked in the check authoring
+    # welcome: the prompt suits each reply to it.
+    experience: Literal["beginner", "intermediate", "expert"] | None = None
 
     @field_validator("repo_url")
     @classmethod
