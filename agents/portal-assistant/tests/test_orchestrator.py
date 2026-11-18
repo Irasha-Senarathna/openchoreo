@@ -1737,7 +1737,7 @@ def test_a_new_check_has_no_open_change_phase():
     assert orchestrator._edit_phase(chat, {"case_type": "check_authoring"}) != "discuss"
 
 
-async def test_an_edit_chat_welcome_offers_the_three_options(monkeypatch):
+async def test_an_edit_chat_welcome_offers_the_two_options(monkeypatch):
     # Whatever the model suggests: the same three as the drawer's own welcome.
     events, _built = await _turn(
         monkeypatch, [{"role": "user", "content": "Hi"}], "Welcome!",
@@ -1747,11 +1747,7 @@ async def test_an_edit_chat_welcome_offers_the_three_options(monkeypatch):
     (event,) = _questions(events)
     assert [
         c["action"]["event"]["userMessage"] for c in _components(event) if c["component"] == "PickRow"
-    ] == [
-        "Explain what this check tests",
-        "Make this check stricter or add a condition",
-        "Suggest ways to improve this check",
-    ]
+    ] == ["Explain this rule", "How can I improve this?"]
     assert "Leave `choices` empty" in orchestrator._welcome_note(
         {**_EDIT_SCOPE, "experience": "expert"},
     )
@@ -1839,3 +1835,24 @@ async def test_a_reply_says_it_drafts_a_check_only_after_checking_a_rule():
     assert await _labels(drafted, stream_text=False, writing_label="Drafting the check") == [
         "Checking the rule", "Drafting the check",
     ]
+
+
+@pytest.mark.parametrize("answer", ["Explain this rule", "How can I improve this?"])
+def test_the_edit_intro_questions_ask_for_ideas_not_a_change(answer):
+    chat = [{"role": "user", "content": answer}]
+    assert orchestrator._edit_phase(chat, _EDIT_SCOPE) == "discuss"
+
+
+async def test_explain_this_rule_gets_an_explanation_without_changes(monkeypatch):
+    seen = {}
+    await _turn(monkeypatch, [{"role": "user", "content": "Explain this rule"}], "It checks …",
+                seen=seen, card=_WELCOME_CARD)
+    assert seen["edit_phase"] == "discuss"
+    assert seen["messages"][-1]["content"].endswith(orchestrator._EXPLAIN_NOTE)
+
+
+async def test_how_can_i_improve_this_gets_ideas(monkeypatch):
+    seen = {}
+    await _turn(monkeypatch, [{"role": "user", "content": "How can I improve this?"}], "Ideas …",
+                seen=seen, card=_WELCOME_CARD)
+    assert seen["messages"][-1]["content"].endswith(orchestrator._DISCUSS_NOTE)

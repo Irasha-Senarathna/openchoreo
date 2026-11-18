@@ -198,12 +198,11 @@ _WELCOME_NOTE = (
     "publish it{about}. {level} {first_steps} No rule block."
 )
 
-# The options under an edit chat's welcome, set by code: the same three as
-# the drawer's own welcome (EDIT_CHECK_QUESTIONS in checkAuthoringWelcome.ts).
+# The options under an edit chat's welcome, set by code: the same two as
+# the drawer's own intro (EDIT_CHECK_QUESTIONS in editCheckIntro.ts).
 _EDIT_WELCOME_CHOICES = [
-    "Explain what this check tests",
-    "Make this check stricter or add a condition",
-    "Suggest ways to improve this check",
+    "Explain this rule",
+    "How can I improve this?",
 ]
 
 # How the welcome suits the experience the user picked (scope.experience):
@@ -306,18 +305,36 @@ _DISCUSS_RE = re.compile(
     re.IGNORECASE,
 )
 _DISCUSS_NOTE = (
-    "[Automatic note — not written by the user] This message asks for ideas or an "
-    "explanation, not for a change. Answer it in plain words and don't propose or write a "
-    "rule yet. For an explanation, put the most useful next changes in card.choices, each a "
-    "full request the user could send. For ideas — improvements, a stricter rule, another "
-    "condition — analyse the current rule against the \"Available facts\": in `summary`, "
-    "say in one sentence what it checks now and what it misses. Then give the two most "
-    "useful improvements as `card.sections`, one each: `label` the improvement in plain "
-    "words, a line \"Why\" with the risk it closes, and a line \"Example\" with an entity "
-    "that passes now but would fail (e.g. \"A repo with protection but 0 required "
-    "reviews\"). Offer the same two as card.choices, each `message` a full request (e.g. "
-    "\"Also require 2 approving reviews\")."
+    "[Automatic note — not written by the user] This message asks for ideas, not for a "
+    "change. Answer it in plain words and don't propose or write a rule yet. Analyse the "
+    "current rule against the \"Available facts\": in `summary`, say in one sentence what "
+    "it checks now and what it misses. Then give the two most useful improvements as "
+    "`card.sections`, one each: `label` the improvement in plain words, a line \"Why\" "
+    "with the risk it closes, and a line \"Example\" with an entity that passes now but "
+    "would fail (e.g. \"A repo with protection but 0 required reviews\"). Offer the same "
+    "two as card.choices, each `message` a full request (e.g. \"Also require 2 approving "
+    "reviews\")."
 )
+
+# A message that asks to understand the check ("Explain this rule"), not for
+# ideas: the answer explains, and suggests nothing to change.
+_EXPLAIN_RE = re.compile(
+    r"\b(?:explain\w*|what does|what do|what is|what are|how does|how do|why|"
+    r"tell me about)\b",
+    re.IGNORECASE,
+)
+_EXPLAIN_NOTE = (
+    "[Automatic note — not written by the user] This message asks to understand the "
+    "check, not to change it. Explain the current rule in plain words and suggest no "
+    "change: in `summary`, what it makes sure of in one sentence; then one section "
+    "\"What it checks\" (each condition and the value that passes) and one section "
+    "\"Examples\" (one entity that passes and one that fails, and why). Write no rule and "
+    "no improvements; offer next steps as card.choices, each a full request the user "
+    "could send (e.g. \"How can I improve this?\")."
+)
+
+# The words of a message that asks for ideas (improvements, suggestions).
+_IDEAS_RE = re.compile(r"\b(?:suggest\w*|ideas?|improve\w*|recommend\w*|better)\b", re.I)
 
 # A change request that names no change ("add another condition", "make it
 # stricter"): a request for ideas, not for a change to confirm.
@@ -531,7 +548,11 @@ async def stream_chat(
     elif edit_phase == "test":
         stamped_messages = _add_note(stamped_messages, _TEST_NOTE)
     elif edit_phase == "discuss":
-        stamped_messages = _add_note(stamped_messages, _DISCUSS_NOTE)
+        latest_text = (messages[-1].get("content") or "") if messages else ""
+        explains = _EXPLAIN_RE.search(latest_text) and not _IDEAS_RE.search(latest_text)
+        stamped_messages = _add_note(
+            stamped_messages, _EXPLAIN_NOTE if explains else _DISCUSS_NOTE,
+        )
     # A check authoring chat just opened: the model writes its welcome, from
     # the scope alone, with no tools and nothing to save.
     if (scope or {}).get("welcome") and (scope or {}).get("case_type") == "check_authoring":
