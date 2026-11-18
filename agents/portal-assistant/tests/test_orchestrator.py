@@ -300,7 +300,9 @@ def test_a_request_for_ideas_or_an_explanation_is_no_change(answer):
     assert _phase(_STEP1, answer) == "discuss"
 
 
-@pytest.mark.parametrize("answer", ["Make this check stricter", "add repo must be private too"])
+@pytest.mark.parametrize("answer", [
+    "Make this check stricter: at least 3 reviews", "add repo must be private too",
+])
 def test_a_change_request_is_still_a_change(answer):
     assert _phase(_STEP1, answer) == "propose"
 
@@ -1697,3 +1699,36 @@ async def test_a_welcome_written_only_in_its_card_is_shown(monkeypatch):
 def test_the_welcome_suits_the_users_experience(experience, words):
     scope = {"case_type": "check_authoring", "experience": experience}
     assert words in orchestrator._welcome_note(scope)
+
+
+@pytest.mark.parametrize("latest", [
+    "Add another condition",
+    "add a condition",
+    "Make this check stricter",
+    "Make this check stricter or add a condition",
+    "make it stricter please.",
+    "Tighten the rule",
+])
+def test_a_change_that_names_none_asks_for_ideas(latest):
+    chat = [{"role": "user", "content": latest}]
+    assert orchestrator._edit_phase(chat, _EDIT_SCOPE) == "discuss"
+
+
+@pytest.mark.parametrize("latest", [
+    "Add another condition: require 2 approving reviews",
+    "Make it stricter by requiring status checks",
+    "Also require the repo to be private",
+])
+def test_a_change_that_names_one_is_proposed(latest):
+    chat = [{"role": "user", "content": latest}]
+    assert orchestrator._edit_phase(chat, _EDIT_SCOPE) == "propose"
+
+
+def test_ideas_come_with_a_reason_and_an_example():
+    assert '"Why"' in orchestrator._DISCUSS_NOTE
+    assert '"Example"' in orchestrator._DISCUSS_NOTE
+
+
+def test_a_new_check_has_no_open_change_phase():
+    chat = [{"role": "user", "content": "Add another condition"}]
+    assert orchestrator._edit_phase(chat, {"case_type": "check_authoring"}) != "discuss"

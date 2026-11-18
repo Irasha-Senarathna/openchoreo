@@ -259,14 +259,41 @@ _DISCUSS_RE = re.compile(
 _DISCUSS_NOTE = (
     "[Automatic note — not written by the user] This message asks for ideas or an "
     "explanation, not for a change. Answer it in plain words and don't propose or write a "
-    "rule yet; put the most useful next changes in card.choices, each a full request the "
-    "user could send."
+    "rule yet. For an explanation, put the most useful next changes in card.choices, each a "
+    "full request the user could send. For ideas — improvements, a stricter rule, another "
+    "condition — analyse the current rule against the \"Available facts\": in `summary`, "
+    "say in one sentence what it checks now and what it misses. Then give the two most "
+    "useful improvements as `card.sections`, one each: `label` the improvement in plain "
+    "words, a line \"Why\" with the risk it closes, and a line \"Example\" with an entity "
+    "that passes now but would fail (e.g. \"A repo with protection but 0 required "
+    "reviews\"). Offer the same two as card.choices, each `message` a full request (e.g. "
+    "\"Also require 2 approving reviews\")."
+)
+
+# A change request that names no change ("add another condition", "make it
+# stricter"): a request for ideas, not for a change to confirm.
+_OPEN_TARGET = r"(?:it|this(?: check)?|the (?:check|rule))"
+_OPEN_CHANGE = (
+    rf"(?:make {_OPEN_TARGET} (?:stricter|tighter|stronger|more strict)"
+    r"|add (?:another |one more |an? (?:new |extra )?|more )?(?:condition|requirement|rule)s?"
+    rf"|tighten {_OPEN_TARGET}|harden {_OPEN_TARGET})"
+)
+_OPEN_CHANGE_RE = re.compile(
+    rf"(?:please )?{_OPEN_CHANGE}(?:,? or {_OPEN_CHANGE})?"
+    rf"(?: (?:to|in|for) {_OPEN_TARGET})?(?: please)?",
+    re.IGNORECASE,
 )
 
 
 def _asks_for_ideas(text: str) -> bool:
     """Whether the user's message asks for ideas or an explanation."""
     return bool(_DISCUSS_RE.search(text))
+
+
+def _asks_open_change(text: str) -> bool:
+    """Whether the user's message asks for a change without naming one."""
+    words = re.sub(r"\s+", " ", text).strip().rstrip(".!?").strip()
+    return bool(_OPEN_CHANGE_RE.fullmatch(words))
 
 
 def _asks_to_add(text: str) -> bool:
@@ -365,7 +392,9 @@ def _edit_phase(messages: list[dict[str, str]], scope: dict[str, Any] | None) ->
         return "test"
     if not _edits_saved_rule(scope):
         return None
-    if _asks_for_ideas(latest.get("content") or ""):
+    if _asks_for_ideas(latest.get("content") or "") or _asks_open_change(
+        latest.get("content") or "",
+    ):
         logger.info("Edit phase: discuss")
         return "discuss"
     previous = next((m for m in reversed(messages) if m.get("role") == "assistant"), None)

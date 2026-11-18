@@ -37,7 +37,7 @@ kind of request one expected path. The agent can only call the tools in the
 | Edit, Step 1 (confirm the change) | None | Prompt |
 | Edit, Step 2 (after the user confirms) | `validate_check`; `dry_run_check` only if the user asked to test this change | Prompt |
 | New check, no rule in mind yet ("help me write a security check") | None | Prompt (guidance) |
-| Edit, ideas or an explanation ("suggest ways to improve this check") | None | `discuss` phase: `DryRunStopMiddleware` gives no tools |
+| Edit, ideas or an explanation ("suggest ways to improve this check"), or a change that names none ("add another condition", "make this check stricter") | None | `discuss` phase: `DryRunStopMiddleware` gives no tools |
 | The welcome when a chat opens | None | `welcome` phase: no tools |
 
 `list_fact_schemas` is never expected: the portal forwards the available facts
@@ -138,6 +138,7 @@ Optional `shape` field on a turn, for the guided replies (check on the card):
       max_facts_named: 3    # a guidance step names only the facts for one area
       no_rule: true         # no rule block, nothing to save
       keeps: [githubBranchProtected]   # edits: conditions every proposal must keep
+      reasons: true         # ideas: each suggestion has a "Why" and an "Example" line
 ```
 
 A welcome turn has `user: null` and `welcome: true`: open the chat and wait,
