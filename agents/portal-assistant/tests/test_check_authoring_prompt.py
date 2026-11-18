@@ -385,8 +385,9 @@ def test_a_check_authoring_prompt_asks_for_the_reply_card():
         assert "### Reply card" in prompt
         assert "also fill `card`" in prompt
         assert "A value is a few words; a sentence goes in `summary`." in prompt
-        assert "put the two most likely items in `choices`, never in `lines`" in prompt
-        assert "`choices` (optional, up to 2;" in prompt
+        assert "show the likely items as `lines` and ask them to type the one they want" in prompt
+        assert "- `choices`: leave empty." in prompt
+        assert "End every card's `summary` with one short, friendly question" in prompt
         assert 'still uses the "No available fact measures …" wording' in prompt
 
 
@@ -435,7 +436,7 @@ def test_a_new_check_without_a_rule_in_mind_is_guided_step_by_step():
     assert "gets the draft at once — skip the guidance" in new_check
     # The areas they can cover, then several checks for the one picked, none singled out.
     assert '"Security areas you can check"' in new_check
-    assert "offer the checks they could write for it as `choices` — up to 4" in new_check
+    assert 'one section "Checks you could write"' in new_check
     assert "don't recommend, single out or explain only one" in new_check
 
     editing = _render(

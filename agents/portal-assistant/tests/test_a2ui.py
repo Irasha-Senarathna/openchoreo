@@ -460,15 +460,9 @@ def test_the_reply_card():
     assert [(components[i]["label"], components[i]["value"]) for i in section["lines"]] == [
         ("Branch protected", "Yes"), ("Approving reviews required", "2 or more"),
     ]
-    (choice,) = [components[i] for i in root["choices"]]
-    # It shows exactly the words it sends.
-    assert (choice["component"], choice["label"]) == (
-        "PickRow", "Make the required approvals 3 or more",
-    )
-    assert choice["action"]["event"]["userMessage"] == "Make the required approvals 3 or more"
-    (answer,) = [components[i] for i in root["answer"]]
-    assert answer["component"] == "AskField"
-    assert answer["value"] == answer["action"]["event"]["userMessage"] == {"@path": "/reply/text"}
+    # No suggestions to click: the reply ends with a question, answered in
+    # the message box.
+    assert root["choices"] == [] and root["answer"] == []
 
 
 def test_every_reply_card_reference_is_a_component():
@@ -495,24 +489,19 @@ def test_the_reply_card_keeps_within_limits():
     assert len(root["title"]) == 80 and root["title"].endswith("…")
     assert len(root["sections"]) == 3
     assert all(len(components[i]["lines"]) == 8 for i in root["sections"])
-    # Two suggestions at most; "Type your own" covers the rest.
-    assert len(root["choices"]) == 2
-    # Choices always come with a box to type your own answer.
+    # The model's suggestions are never shown.
+    assert root["choices"] == [] and root["answer"] == []
+
+
+def test_starting_questions_set_by_code_come_with_type_your_own():
+    card = {"title": "t", "summary": "s", "choices": [{"label": "x", "message": "Ignored"}]}
+
+    components = _components(reply_card_surface(card, None, ["Explain this rule"]))
+
+    root = components["root"]
+    assert [components[i]["label"] for i in root["choices"]] == ["Explain this rule"]
     (answer,) = [components[i] for i in root["answer"]]
     assert answer["placeholder"] == OWN_ANSWER
-
-
-@pytest.mark.parametrize(("ask", "choices", "placeholder"), [
-    ("Or type another kind", [], "Or type another kind"),
-    (None, [], None),
-], ids=["question without choices", "plain answer"])
-def test_the_reply_card_box_without_choices(ask, choices, placeholder):
-    card = {"title": "t", "summary": "s", "choices": choices, "ask": ask}
-
-    components = _components(reply_card_surface(card, None))
-
-    answers = [components[i] for i in components["root"]["answer"]]
-    assert [a["placeholder"] for a in answers] == ([placeholder] if placeholder else [])
 
 
 @pytest.mark.parametrize("raw", [
@@ -645,25 +634,6 @@ def test_a_result_with_no_facts_is_one_line():
     )
 
 
-def test_reply_card_choices_say_what_they_send():
-    card = {
-        "title": "Which protections?", "summary": "Choose any.",
-        "choices": [
-            {"label": "Branch protected", "message": "Require branch protection"},
-            {"label": "2 approvals", "message": "Require 2 approving reviews"},
-        ],
-    }
-
-    components = _components(reply_card_surface(card, None))
-
-    # Each choice says what it sends, for the drawer to tick it and send it
-    # with the message box's Send.
-    assert [components[i]["text"] for i in components["root"]["choices"]] == [
-        "Require branch protection", "Require 2 approving reviews",
-    ]
-    assert "multi" not in components["root"]
-
-
 def test_a_reply_card_with_null_parts_is_still_shown():
     # The model often writes null for a list it leaves empty.
     card = {
@@ -676,17 +646,4 @@ def test_a_reply_card_with_null_parts_is_still_shown():
 
     assert components["root"]["component"] == "ReplyCard"
     assert components["root"]["sections"] == []
-    assert [components[i]["label"] for i in components["root"]["choices"]] == [
-        "I want a check about code access",
-    ]
-
-
-def test_a_list_to_pick_from_offers_up_to_four_choices():
-    choices = [{"label": f"Check {i}", "message": f"Create check {i}"} for i in range(6)]
-    listed = _components(reply_card_surface({"title": "t", "summary": "s", "choices": choices}, None))
-    assert len(listed["root"]["choices"]) == 4
-    with_section = _components(reply_card_surface({
-        "title": "t", "summary": "s", "choices": choices,
-        "sections": [{"label": "Facts", "lines": [{"label": "a", "value": "b"}]}],
-    }, None))
-    assert len(with_section["root"]["choices"]) == 2
+    assert components["root"]["choices"] == []

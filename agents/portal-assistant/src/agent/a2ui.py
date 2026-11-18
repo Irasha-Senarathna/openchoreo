@@ -375,10 +375,7 @@ def message_card_surface(text: str) -> dict[str, Any]:
 
 # How much of the model's card is shown: enough for a reply, never a wall.
 # Two suggestions at most: the card always adds "Type your own" for the rest.
-_MAX_SECTIONS, _MAX_LINES, _MAX_CHOICES = 3, 8, 2
-# A card that is only a list to pick from (no sections), e.g. the checks a
-# user could write for an area: each one is an option to tick.
-_MAX_LIST_CHOICES = 4
+_MAX_SECTIONS, _MAX_LINES = 3, 8
 
 
 def _words(text: str | None, limit: int) -> str:
@@ -468,24 +465,15 @@ def reply_card_surface(
                 "lines": [row["id"] for row in rows],
             })
             lines += rows
-    # ``fixed_choices`` set by code (an edit welcome's options) replace the
-    # model's. Every option shows exactly the words it sends (its
-    # ``message``), so what is ticked is what the chat shows as sent.
-    picks = [
-        Pick(text, text)
-        for text in (
-            fixed_choices
-            if fixed_choices is not None
-            else [
-                _words(c.message, 160) for c in card.choices if c.message.strip()
-            ][:_MAX_CHOICES if card.sections else _MAX_LIST_CHOICES]
-        )
+    # Only the options code sets (a welcome's starting questions) are shown:
+    # every other reply ends with a question, and the user answers in the
+    # message box. Each option shows exactly the words it sends.
+    choices = [
+        _pick("PickRow", i, Pick(text, text), "choice")
+        for i, text in enumerate(fixed_choices or [])
     ]
-    choices = [_pick("PickRow", i, pick, "choice") for i, pick in enumerate(picks)]
-    # Choices always come with a box to type your own answer; the model's
-    # ``ask`` words it, or adds the box to a question without choices.
-    ask = _words(card.ask, 80)
-    answer = [_answer_field(ask or OWN_ANSWER)] if ask or choices else []
+    # Starting questions come with "Type your own", which points to the box.
+    answer = [_answer_field(OWN_ANSWER)] if choices else []
 
     root: dict[str, Any] = {
         "id": "root",

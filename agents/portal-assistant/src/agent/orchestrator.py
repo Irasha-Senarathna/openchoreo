@@ -225,16 +225,13 @@ _WELCOME_LEVELS = {
     ),
 }
 
-# The options under a new check's welcome, set by code for each level so
-# they are the same every time.
+# The options under a new check's welcome, set by code so they are the same
+# every time. Only a beginner gets them; a user familiar with checks is asked
+# to describe the rule.
 _NEW_WELCOME_CHOICES = {
     "beginner": [
         "Help me understand security checks",
         "Guide me through creating my first check",
-    ],
-    "experienced": [
-        "Show me available facts and operators",
-        "Help me write a check from my description",
     ],
 }
 
@@ -285,7 +282,12 @@ def _welcome_note(scope: dict[str, Any]) -> str:
         editing="",
         about="",
         level=level,
-        first_steps="Leave `choices` empty: the portal adds the options.",
+        first_steps=(
+            "Leave `choices` empty: the portal adds the options."
+            if experience in _NEW_WELCOME_CHOICES
+            else "Leave `choices` empty, and end `summary` by asking whether they need any "
+            "more clarification on the facts, or to describe the rule they want below."
+        ),
     )
 
 
@@ -302,9 +304,8 @@ _DISCUSS_NOTE = (
     "it checks now and what it misses. Then give the two most useful improvements as "
     "`card.sections`, one each: `label` the improvement in plain words, a line \"Why\" "
     "with the risk it closes, and a line \"Example\" with an entity that passes now but "
-    "would fail (e.g. \"A repo with protection but 0 required reviews\"). Offer the same "
-    "two as card.choices, each `message` a full request (e.g. \"Also require 2 approving "
-    "reviews\")."
+    "would fail (e.g. \"A repo with protection but 0 required reviews\"). End by asking "
+    "which one they want to add, or what else they have in mind."
 )
 
 # A message that asks to understand the check ("Explain this rule"), not for
@@ -320,8 +321,8 @@ _EXPLAIN_NOTE = (
     "change: in `summary`, what it makes sure of in one sentence; then one section "
     "\"What it checks\" (each condition and the value that passes) and one section "
     "\"Examples\" (one entity that passes and one that fails, and why). Write no rule and "
-    "no improvements; offer next steps as card.choices, each a full request the user "
-    "could send (e.g. \"How can I improve this?\")."
+    "no improvements; end by asking whether they need any more clarification or want "
+    "to change something."
 )
 
 # The words of a message that asks for ideas (improvements, suggestions).
