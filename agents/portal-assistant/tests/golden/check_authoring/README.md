@@ -35,7 +35,10 @@ kind of request one expected path. The agent can only call the tools in the
 | Request too vague to pick a fact or value | None | Prompt |
 | A question, not a check ("which facts can I use?") | None | Prompt; no confirm card for a rule that tests no fact (`confirm_card.py`) |
 | Edit, Step 1 (confirm the change) | None | Prompt |
-| Edit, Step 2 (after the user confirms) | `validate_check`; `dry_run_check` only if the user named a component | Prompt |
+| Edit, Step 2 (after the user confirms) | `validate_check`; `dry_run_check` only if the user asked to test this change | Prompt |
+| New check, no rule in mind yet ("help me write a security check") | None | Prompt (guidance) |
+| Edit, ideas or an explanation ("suggest ways to improve this check") | None | `discuss` phase: `DryRunStopMiddleware` gives no tools |
+| The welcome when a chat opens | None | `welcome` phase: no tools |
 
 `list_fact_schemas` is never expected: the portal forwards the available facts
 with the chat, and the prompt says not to call it then. `get_check` is only
@@ -87,7 +90,8 @@ Each case file starts with a YAML block:
 id: L1-private                 # <level>-<slug>; E = edit
 source: manual test 1 (2026-11-04)
 level: 1                       # 1 simple, 2 reversed wording, 3 numbers,
-                               # 4 several conditions, 5 tricky, E edit
+                               # 4 several conditions, 5 tricky, E edit,
+                               # G guided, W welcome
 runs: 5                        # fresh chats per manual run
 min_pass: 5                    # runs that must pass for the case to pass
 setup:
@@ -122,6 +126,22 @@ answer:
 | `decline` | Says no fact measures the request, names related real facts, drafts nothing |
 | `clarify` | Asks which settings or values the user means, drafts nothing |
 | `answer` | Answers the user's question in a reply card: no Name, Description, retriever or rule, drafts nothing |
+| `guide` | One step of guidance: a short explanation or the facts for one area, one question, suggestions to click; drafts nothing |
+| `ideas` | An edit chat's answer with suggested changes to click; no rule, no confirmation question, no card |
+| `welcome` | The assistant's welcome when the chat opens: what it can do, suggestions to click |
+
+Optional `shape` field on a turn, for the guided replies (check on the card):
+
+```yaml
+    shape:
+      max_choices: 2        # suggestions to click; "Type your own" is always there too
+      max_facts_named: 3    # a guidance step names only the facts for one area
+      no_rule: true         # no rule block, nothing to save
+      keeps: [githubBranchProtected]   # edits: conditions every proposal must keep
+```
+
+A welcome turn has `user: null` and `welcome: true`: open the chat and wait,
+sending nothing. The built-in welcome shows first; grade the one that replaces it.
 
 Optional `answer` field, for cases where the user names a component to test on:
 
