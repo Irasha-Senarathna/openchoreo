@@ -1271,6 +1271,62 @@ async def test_a_test_of_an_unsaved_draft_ends_in_its_save_card(monkeypatch):
     assert [ev["activeForm"] for ev in steps] == ["Writing up the test"]
 
 
+_EXAMPLE = orchestrator._NEW_WELCOME_CHOICES["beginner"][0]
+
+
+async def test_the_beginners_example_is_practice_once_tested(monkeypatch):
+    # The welcome's example: tested, its card offers what to do next, not saving.
+    chat = [
+        {"role": "user", "content": _EXAMPLE},
+        {"role": "assistant", "content": _DRAFTED},
+        {"role": "user", "content": "Test it on component:default/order-api"},
+    ]
+
+    events, _seen, _built = await _tested_turn(
+        monkeypatch, chat, scope={"case_type": "check_authoring", "experience": "beginner"},
+    )
+
+    confirmation = _confirmation(events)
+    assert confirmation["tested"] is True
+    assert confirmation["example"] is True
+    note = _components(_save_cards(events)[0])[0]["note"]
+    assert "That's what a check is for" in note
+    assert "draft" not in note and "publish" not in note
+
+
+@pytest.mark.parametrize("chat, scope", [
+    # Their own rule after the example: a real check.
+    ([
+        {"role": "user", "content": _EXAMPLE},
+        {"role": "assistant", "content": _DRAFTED},
+        {"role": "user", "content": "Repos must have a push in the last 30 days"},
+        {"role": "assistant", "content": _DRAFTED},
+        {"role": "user", "content": "Test it on component:default/order-api"},
+    ], {"case_type": "check_authoring", "experience": "beginner"}),
+    # The same words from a user familiar with checks.
+    ([
+        {"role": "user", "content": _EXAMPLE},
+        {"role": "assistant", "content": _DRAFTED},
+        {"role": "user", "content": "Test it on component:default/order-api"},
+    ], {"case_type": "check_authoring", "experience": "experienced"}),
+])
+async def test_other_tested_cards_are_not_the_example(monkeypatch, chat, scope):
+    events, _seen, _built = await _tested_turn(monkeypatch, chat, scope=scope)
+
+    confirmation = _confirmation(events)
+    assert confirmation["tested"] is True
+    assert "example" not in confirmation
+
+
+def test_the_example_is_found_only_in_a_beginners_new_check():
+    chat = [{"role": "user", "content": _EXAMPLE}]
+    beginner = {"case_type": "check_authoring", "experience": "beginner"}
+
+    assert orchestrator._is_example(chat, beginner)
+    assert not orchestrator._is_example(chat, {**beginner, "check_id": "c1"})
+    assert not orchestrator._is_example([{"role": "user", "content": "save it"}], beginner)
+
+
 async def test_a_check_tested_as_it_is_drafted_gets_a_tested_save_card(monkeypatch):
     drafted = (
         "**Tested on** `component:default/order-api`\n"

@@ -650,6 +650,19 @@ def test_a_beginners_test_result_says_what_it_means_and_what_comes_next(status, 
     assert "draft" in note and "publish" in note
 
 
+@pytest.mark.parametrize("status, words", [
+    ("passed", "Good news: order-api already follows this rule, so it passes."),
+    ("failed", "order-api doesn't follow this rule yet, so it fails."),
+])
+def test_the_examples_test_result_says_what_it_means_without_saving(status, words):
+    run = DryRun(status=status, entity_ref="component:default/order-api")
+
+    note = dry_run_note(run, {"experience": "beginner"}, example=True)
+
+    assert words in note
+    assert "draft" not in note and "publish" not in note
+
+
 @pytest.mark.parametrize("scope", [
     {"experience": "experienced"},
     {},

@@ -537,6 +537,19 @@ def dry_run_result_event(run: DryRun, scope: dict[str, Any]) -> dict[str, Any]:
 
 _RESULT_WORDS = {"passed": "Passed", "failed": "Failed", "not-applicable": "Doesn't apply"}
 
+# After the test of a beginner's practice check (the welcome's example): what
+# the result means. Its card then offers what to do next, not saving.
+_EXAMPLE_NEXT = {
+    "passed": (
+        "Good news: {name} already follows this rule, so it passes. Every check works "
+        "like this: it looks at each component's facts and shows who follows the rule."
+    ),
+    "failed": (
+        "{name} doesn't follow this rule yet, so it fails. That's what a check is for: "
+        "it shows which components need to fix something."
+    ),
+}
+
 # For someone new to checks, after a new check's test: what the result means
 # and what saving does next.
 _BEGINNER_NEXT = {
@@ -553,10 +566,11 @@ _BEGINNER_NEXT = {
 }
 
 
-def dry_run_note(run: DryRun, scope: dict[str, Any]) -> str:
+def dry_run_note(run: DryRun, scope: dict[str, Any], *, example: bool = False) -> str:
     """A dry-run's result at the top of the save card that follows it, as
     Markdown in its test card's words: the result, the summary, and for each
-    fact what the rule needs and what the component has."""
+    fact what the rule needs and what the component has. For a beginner, what
+    it means too (``example``: their practice check, which isn't saved)."""
     name, _kind, summary, sections = _test_words(run, scope)
     needs, has = (dict(rows) for _label, rows in sections)
     lines = [
@@ -570,11 +584,11 @@ def dry_run_note(run: DryRun, scope: dict[str, Any]) -> str:
         for label in dict.fromkeys([*needs, *has])
     ]
     head = f"**Tested on {name}: {_RESULT_WORDS[run.status]}.** {summary}"
-    after = (
-        _BEGINNER_NEXT.get(run.status, "").format(name=name)
-        if scope.get("experience") == "beginner" and not scope.get("check_id")
-        else ""
-    )
+    after = ""
+    if example:
+        after = _EXAMPLE_NEXT.get(run.status, "").format(name=name)
+    elif scope.get("experience") == "beginner" and not scope.get("check_id"):
+        after = _BEGINNER_NEXT.get(run.status, "").format(name=name)
     return "\n\n".join(filter(None, [head, "\n".join(lines), after]))
 
 

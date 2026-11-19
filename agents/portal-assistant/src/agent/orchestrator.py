@@ -237,6 +237,22 @@ _NEW_WELCOME_CHOICES = {
 }
 
 
+def _is_example(messages: list[dict[str, str]], scope: dict[str, Any] | None) -> bool:
+    """Whether the rule in this beginner's chat is the welcome's example:
+    their latest request, a test request aside, is the example's words.
+    Its save card is practice: a test, then what to do next, no save."""
+    scope = scope or {}
+    if scope.get("experience") != "beginner" or scope.get("check_id"):
+        return False
+    for message in reversed(messages):
+        if message.get("role") != "user":
+            continue
+        text = (message.get("content") or "").strip()
+        if not _TEST_REQUEST_RE.fullmatch(text):
+            return text == _NEW_WELCOME_CHOICES["beginner"][0]
+    return False
+
+
 # A check authoring chat opened before the user said how much they know:
 # the opening asks how they want to work, in the model's own words.
 _LEVELS_NOTE = (
@@ -767,12 +783,15 @@ async def stream_chat(
                         message, confirmation, card = rewritten, fixed, None
             if confirmation:
                 note = reply_words(message)
+                example = _is_example(messages, scope)
+                if example:
+                    confirmation = {**confirmation, "example": True}
                 if dry_runs:
                     # Tested in this turn: the card says the result in the
                     # test card's words and offers only to save, not to test.
                     confirmation = {**confirmation, "tested": True}
                     note = "\n\n".join(filter(None, [
-                        dry_run_note(dry_runs[-1], scope or {}),
+                        dry_run_note(dry_runs[-1], scope or {}, example=example),
                         None if edit_phase == "test" else without_test_summary(note),
                     ]))
                 yield _emit_event(confirmation)
