@@ -1710,7 +1710,10 @@ async def test_a_welcome_written_only_in_its_card_is_shown(monkeypatch):
         '"How it works"', "Leave `choices` empty",
         "Need any clarification, or tell me what you'd like your check to make sure of?",
     ]),
-    ("experienced", ['"Facts you can use"', "Leave `choices` empty"]),
+    ("experienced", [
+        '"Facts you can use"', "Leave `choices` empty", "one section per area",
+        "Which area would you like, or what's your own rule?",
+    ]),
     (None, [
         '"Ways to work"', '"New to checks"', '"I\'m familiar with checks"',
         "Checks help every team follow your security standards.",

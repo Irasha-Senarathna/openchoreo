@@ -221,7 +221,7 @@ _WELCOME_LEVELS = {
         "\"Facts you can use\". In `summary`, one short sentence saying these are some of "
         "the things they can check and there are more (e.g. \"Here are some things you can "
         "check. There are more.\"). Then one section "
-        "per domain the \"Available facts\" cover (5 different domains when the facts have "
+        "per area the \"Available facts\" cover (5 different areas when the facts have "
         "them, e.g. \"Code access\", \"Repository hygiene\", \"Code scanning\", "
         "\"Deployment security\", \"Release and reliability\"), each with 2 lines: `label` "
         "what a fact measures in plain words, `value` an example check with it (e.g. "
@@ -287,7 +287,7 @@ def _welcome_note(scope: dict[str, Any]) -> str:
         first_steps=(
             "Leave `choices` empty: the portal adds the options."
             if experience in _NEW_WELCOME_CHOICES
-            else "Leave `choices` empty, and end `summary` with exactly: \"Which domain "
+            else "Leave `choices` empty, and end `summary` with exactly: \"Which area "
             "would you like, or what's your own rule?\""
         ),
     )

@@ -37,9 +37,9 @@ Run it once per level.
   (a click drafts that check; its save card offers the test) and "Write your
   own".
 - **I'm familiar with checks** (sends "I'm familiar with checks. Show me the
-  available facts."): "Facts you can use", 5 different domains with 2 lines
+  available facts."): "Facts you can use", 5 different areas with 2 lines
   each (a fact in plain words and an example check); `summary` says these are
-  some of them and ends with "Which domain would you like, or what's your own
+  some of them and ends with "Which area would you like, or what's your own
   rule?"; no choices, no "Something else?".
 - **Edit:** no picker — the drawer's intro: the current rule, "Explain this
   rule", "How can I improve this?" and Type your own.
