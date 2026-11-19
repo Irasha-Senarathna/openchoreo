@@ -377,7 +377,7 @@ def test_a_facts_question_is_answered_at_once_within_the_card():
     for prompt in (_render(), _render(check_id="c1", current_rule=_RULE)):
         assert "When the user only asks which facts exist, they aren't picking" in prompt
         assert "don't ask whether they want a full or grouped list" in prompt
-        assert "at most 3 sections of 8 lines" in prompt
+        assert "at most 5 sections of 8 lines" in prompt
 
 
 def test_a_check_authoring_prompt_asks_for_the_reply_card():

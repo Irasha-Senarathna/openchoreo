@@ -485,7 +485,7 @@ def test_the_reply_card_keeps_within_limits():
         "title": "t" * 200,
         "summary": "s",
         "sections": [{"label": f"S{i}", "lines": [{"label": "a", "value": "b"}] * 20}
-                     for i in range(5)],
+                     for i in range(7)],
         "choices": [{"label": f"C{i}", "message": "m"} for i in range(9)],
     }
 
@@ -493,7 +493,7 @@ def test_the_reply_card_keeps_within_limits():
 
     root = components["root"]
     assert len(root["title"]) == 80 and root["title"].endswith("…")
-    assert len(root["sections"]) == 3
+    assert len(root["sections"]) == 5
     assert all(len(components[i]["lines"]) == 8 for i in root["sections"])
     # Two suggestions at most, with a box to type your own.
     assert len(root["choices"]) == 2

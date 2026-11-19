@@ -375,7 +375,7 @@ def message_card_surface(text: str) -> dict[str, Any]:
 
 # How much of the model's card is shown: enough for a reply, never a wall.
 # Two suggestions at most: the card always adds "Something else?" for the rest.
-_MAX_SECTIONS, _MAX_LINES, _MAX_CHOICES = 3, 8, 2
+_MAX_SECTIONS, _MAX_LINES, _MAX_CHOICES = 5, 8, 2
 
 
 def _words(text: str | None, limit: int) -> str:

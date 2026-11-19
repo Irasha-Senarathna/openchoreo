@@ -69,7 +69,7 @@ class ReplyCard(_CardPart):
     summary: str = Field(
         default="", description="One or two short sentences: the answer, or the question.",
     )
-    sections: list[CardSection] = Field(default_factory=list, description="Up to 3.")
+    sections: list[CardSection] = Field(default_factory=list, description="Up to 5.")
     choices: list[CardChoice] = Field(
         default_factory=list,
         description="Up to 2: the two most useful next steps or answers to click.",
