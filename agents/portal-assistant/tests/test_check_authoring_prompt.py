@@ -470,3 +470,4 @@ def test_how_to_write_a_check_is_taught_not_answered_with_the_facts():
 def test_teaching_how_a_check_is_built_offers_no_suggestions():
     prompt = _render(available_fact_retrievers=_RETRIEVERS)
     assert "Leave `choices` empty: they answer that in their own words." in prompt
+    assert '"What would you like to check? Tell me in your own words."' in prompt
