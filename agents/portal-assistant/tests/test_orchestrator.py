@@ -1711,7 +1711,10 @@ async def test_a_welcome_written_only_in_its_card_is_shown(monkeypatch):
         "Need any clarification, or tell me what you'd like your check to make sure of?",
     ]),
     ("experienced", ['"Facts you can use"', "Leave `choices` empty"]),
-    (None, ['"Ways to work"', '"New to checks"', '"I\'m familiar with checks"']),
+    (None, [
+        '"Ways to work"', '"New to checks"', '"I\'m familiar with checks"',
+        "with no example rule. First, what this is for",
+    ]),
 ])
 def test_the_welcome_suits_the_users_experience(experience, words):
     # Each level gets its own card, not the same one in other words.
