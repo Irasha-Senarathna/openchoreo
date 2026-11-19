@@ -399,6 +399,17 @@ def test_other_prompts_have_no_reply_card():
     )
 
     assert "### Reply card" not in prompt
+    assert "### How to write" not in prompt
+
+
+def test_a_check_authoring_prompt_asks_for_a_teammates_words():
+    # The mentor's feedback: some replies read as agent-generated.
+    for prompt in (_render(), _render(check_id="c1", current_rule=_RULE)):
+        assert "### How to write" in prompt
+        assert "Write like a teammate on the security team" in prompt
+        assert 'a sentence these instructions give "exactly" stays word for word' in prompt
+        assert "Never use these words: craft, seamless, leverage" in prompt
+        assert "Don't join clauses with a dash" in prompt
 
 
 def test_a_dry_run_only_when_this_request_asks_for_one():

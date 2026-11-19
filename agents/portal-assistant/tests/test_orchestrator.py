@@ -1659,6 +1659,20 @@ async def test_a_new_check_chat_opens_with_the_models_welcome(monkeypatch):
     assert _components(event)[0]["title"] == "I can help you write checks"
 
 
+@pytest.mark.parametrize("scope", [
+    {"case_type": "check_authoring"},
+    {"case_type": "check_authoring", "experience": "beginner"},
+    {"case_type": "check_authoring", "experience": "experienced"},
+    {**_EDIT_SCOPE, "experience": "experienced"},
+])
+def test_the_welcome_note_asks_for_plain_words(scope):
+    # Words like "creative" and "lively" made the openings read as generated.
+    note = orchestrator._welcome_note(scope)
+    assert 'see "How to write"' in note
+    for word in ("creative", "lively", "warm", "inviting", "plain-language", "runnable"):
+        assert word not in note
+
+
 def test_an_edit_chat_welcome_is_about_the_check():
     note = orchestrator._welcome_note({**_EDIT_SCOPE, "experience": "experienced"})
     assert "to change this check" in note

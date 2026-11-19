@@ -139,6 +139,7 @@ Optional `shape` field on a turn, for the guided replies (check on the card):
       no_rule: true         # no rule block, nothing to save
       keeps: [githubBranchProtected]   # edits: conditions every proposal must keep
       reasons: true         # ideas: each suggestion has a "Why" and an "Example" line
+      tone: true            # the assistant's own words read like a teammate (see cases/T-tone.md)
 ```
 
 A welcome turn has `user: null` and `welcome: true`: open the chat and wait,

@@ -192,10 +192,9 @@ _KEEP_CONDITIONS_NOTE = (
 # The welcome of a check authoring chat, asked for when it opens.
 _WELCOME_NOTE = (
     "[Automatic note — not written by the user] The user just opened the check "
-    "assistant{editing} and picked how they want to work. Write the welcome in `card`, and the same words in `message`: "
-    "one or two friendly sentences on what you can do here — draft a check from plain "
-    "words, find the right fact, test it on a component, then save it as a draft or "
-    "publish it{about}. {level} {first_steps} No rule block."
+    "assistant{editing} and picked how they want to work. Write the welcome in `card`, and the same words in `message`, "
+    "short and plain, the way a teammate would say it (see \"How to write\"). Don't "
+    "list everything you can do{about}. {level} {first_steps} No rule block."
 )
 
 # The options under an edit chat's welcome, set by code: the same two as
@@ -220,7 +219,8 @@ _WELCOME_LEVELS = {
     "experienced": (
         "The user is familiar with checks and asked for the available facts. Title it like "
         "\"Facts you can use\". In `summary`, one short sentence saying these are some of "
-        "the domains and facts they can write checks for — there are more. Then one section "
+        "the things they can check and there are more (e.g. \"Here are some things you can "
+        "check. There are more.\"). Then one section "
         "per domain the \"Available facts\" cover (5 different domains when the facts have "
         "them, e.g. \"Code access\", \"Repository hygiene\", \"Code scanning\", "
         "\"Deployment security\", \"Release and reliability\"), each with 2 lines: `label` "
@@ -242,11 +242,12 @@ _NEW_WELCOME_CHOICES = {
 _LEVELS_NOTE = (
     "[Automatic note — not written by the user] The user just opened the check "
     "assistant{editing} and hasn't said yet how much they know about checks. Write a "
-    "short, warm and creative opening in `card`, and the same words in `message`. "
-    "`title`: 3-6 inviting words, in your own wording (not \"How would you like to "
-    "work?\"). `summary`: one or two lively sentences on what you will do together — "
-    "turn a rule in plain words into a check{about} — ending with a question on how "
-    "they would like to work. Then one section labelled \"Ways to work\" with exactly "
+    "short, friendly opening in `card`, and the same words in `message`, in your own "
+    "words but the way a teammate would say it (see \"How to write\"). `title`: 3-6 "
+    "words (not \"How would you like to work?\"). `summary`: one or two short "
+    "sentences: they tell you the rule and you write the check{about} (e.g. \"Tell me "
+    "the rule you want and I'll write the check.\"), ending with a question on how "
+    "they'd like to work. Then one section labelled \"Ways to work\" with exactly "
     "two lines, `label` exactly \"New to checks\" and \"I'm familiar with checks\", each "
     "`value` one short, friendly sentence (under 12 words) in the user's voice, saying "
     "what they want from you that way (e.g. \"Walk me through it, with examples\", "
@@ -275,7 +276,7 @@ def _welcome_note(scope: dict[str, Any]) -> str:
     if scope.get("check_id"):
         return _WELCOME_NOTE.format(
             editing=" to change this check",
-            about=", and what this check checks now, in plain words",
+            about="; say in one sentence what this check checks now",
             level=level,
             first_steps="Leave `choices` empty: the portal adds the options.",
         )
