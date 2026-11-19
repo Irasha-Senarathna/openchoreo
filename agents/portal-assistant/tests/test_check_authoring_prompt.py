@@ -465,3 +465,8 @@ def test_how_to_write_a_check_is_taught_not_answered_with_the_facts():
     assert "**Teach how to write a check, don't list the facts.**" in prompt
     assert '"Show me how to write a check using available facts"' in prompt
     assert "never show the facts list for it" in prompt
+
+
+def test_teaching_how_a_check_is_built_offers_no_suggestions():
+    prompt = _render(available_fact_retrievers=_RETRIEVERS)
+    assert "Leave `choices` empty: they answer that in their own words." in prompt
