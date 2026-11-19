@@ -374,7 +374,7 @@ def message_card_surface(text: str) -> dict[str, Any]:
 
 
 # How much of the model's card is shown: enough for a reply, never a wall.
-# Two suggestions at most: the card always adds "Write your own" for the rest.
+# Two suggestions at most: the card always adds "Tell me something else" for the rest.
 _MAX_SECTIONS, _MAX_LINES, _MAX_CHOICES = 5, 8, 2
 
 
@@ -475,7 +475,7 @@ def reply_card_surface(
         else [_words(c.message, 160) for c in card.choices if c.message.strip()][:_MAX_CHOICES]
     )
     choices = [_pick("PickRow", i, Pick(text, text), "choice") for i, text in enumerate(texts)]
-    # Suggestions come with "Write your own", which points to the box.
+    # Suggestions come with "Tell me something else", which points to the box.
     answer = [_answer_field(OWN_ANSWER)] if choices else []
 
     root: dict[str, Any] = {

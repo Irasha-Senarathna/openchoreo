@@ -39,7 +39,7 @@ available facts." as the second turn.
 
 `tone: true` grades the words the assistant chose itself: the card's title,
 summary and lines, and the check's Name and Description. The fixed sentences
-(the closing questions given "exactly", the level options, "Write your own",
+(the closing questions given "exactly", the level options, "Tell me something else",
 the greeting and the save card) are not graded.
 
 A run fails if any graded text has:
