@@ -623,17 +623,44 @@ def test_a_live_result_leaves_out_what_it_does_not_know():
     }
 
 
-def test_the_save_card_after_a_test_starts_with_its_result():
+def test_the_save_card_after_a_test_shows_each_fact_with_a_mark():
     run = DryRun(
         status="failed", entity_ref="component:default/order-api",
-        fact_values={"githubVisibility": "public"},
-        rule='{"all":[{"fact":"githubVisibility","operator":"equal","value":"private"}]}',
+        fact_values={"githubVisibility": "public", "githubArchived": False},
+        rule=json.dumps({"all": [
+            {"fact": "githubVisibility", "operator": "equal", "value": "private"},
+            {"fact": "githubArchived", "operator": "equal", "value": False},
+        ]}),
     )
 
-    assert dry_run_note(run, {}) == (
-        "**Tested on order-api: Failed.** order-api doesn't meet this rule.\n\n"
-        "- Visibility: the rule needs private, order-api has public"
+    components = _components(save_card_surface(_EDIT_CONFIRMATION, {}, None, run))
+
+    root = components["root"]
+    assert root["resultTitle"] == "Tested on order-api: Failed"
+    lines = [components[i] for i in root["result"]]
+    assert [(line["label"], line["value"], line["mark"], line.get("hint")) for line in lines] == [
+        ("Visibility", "public", "fail", "the rule wants private"),
+        ("Archived", "No", "pass", None),
+    ]
+
+
+def test_a_fact_that_cant_be_compared_has_no_mark():
+    run = DryRun(
+        status="passed", entity_ref="component:default/order-api",
+        fact_values={"githubVisibility": "private"},
+        rule=json.dumps({"fact": "githubVisibility", "operator": "custom", "value": "x"}),
     )
+
+    components = _components(save_card_surface(_EDIT_CONFIRMATION, {}, None, run))
+
+    (line,) = [components[i] for i in components["root"]["result"]]
+    assert "mark" not in line and "hint" not in line
+
+
+def test_a_save_card_without_a_test_has_no_result():
+    root = _components(save_card_surface(_EDIT_CONFIRMATION, {}))["root"]
+
+    assert "resultTitle" not in root and "result" not in root
 
 
 @pytest.mark.parametrize("status, words", [
@@ -645,8 +672,7 @@ def test_a_beginners_test_result_says_what_it_means_and_what_comes_next(status, 
 
     note = dry_run_note(run, {"experience": "beginner"})
 
-    assert note.startswith(f"**Tested on order-api: {status.capitalize()}.**")
-    assert words in note
+    assert note.startswith(words)
     assert "draft" in note and "publish" in note
 
 
@@ -668,17 +694,20 @@ def test_the_examples_test_result_says_what_it_means_without_saving(status, word
     {},
     {"experience": "beginner", "check_id": "c1"},  # an edit
 ])
-def test_other_test_results_say_only_the_result(scope):
+def test_other_test_results_leave_it_to_the_rows(scope):
     run = DryRun(status="passed", entity_ref="component:default/order-api")
 
-    assert dry_run_note(run, scope) == (
-        "**Tested on order-api: Passed.** order-api meets this rule."
+    assert dry_run_note(run, scope) == ""
+
+
+def test_a_check_that_doesnt_apply_says_why():
+    run = DryRun(
+        status="not-applicable", entity_ref="component:default/order-api",
+        reasons=[("no-result", "No result.")],
     )
 
-
-def test_a_result_with_no_facts_is_one_line():
-    assert dry_run_note(DryRun(status="passed"), {}) == (
-        "**Tested on the component: Passed.** the component meets this rule."
+    assert dry_run_note(run, {}) == (
+        "This check doesn't apply to order-api. The check gave no result for order-api."
     )
 
 

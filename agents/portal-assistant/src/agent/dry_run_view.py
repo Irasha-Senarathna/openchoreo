@@ -149,3 +149,67 @@ def reason_words(run: DryRun, scope: dict[str, Any]) -> list[str]:
 def needed_lines(run: DryRun, scope: dict[str, Any]) -> list[tuple[str, str]]:
     """The rule it ran, in plain words; empty when it can't be shown exactly."""
     return rule_lines(run.rule or "", scope) or []
+
+
+# json-rules-engine's built-in operators: the fact's value, the rule's value.
+_OPERATORS = {
+    "equal": lambda a, b: a == b,
+    "notEqual": lambda a, b: a != b,
+    "greaterThan": lambda a, b: a > b,
+    "greaterThanInclusive": lambda a, b: a >= b,
+    "lessThan": lambda a, b: a < b,
+    "lessThanInclusive": lambda a, b: a <= b,
+    "in": lambda a, b: a in b,
+    "notIn": lambda a, b: a not in b,
+    "contains": lambda a, b: b in a,
+    "doesNotContain": lambda a, b: b not in a,
+}
+
+
+def _leaves(node: Any, negated: bool = False):
+    """Each condition of a rule, and whether a `not` turns it around."""
+    if not isinstance(node, dict):
+        return
+    for key in ("all", "any"):
+        children = node.get(key)
+        for child in children if isinstance(children, list) else []:
+            yield from _leaves(child, negated)
+    if "not" in node:
+        yield from _leaves(node["not"], not negated)
+    if isinstance(node.get("fact"), str):
+        yield node, negated
+
+
+def _follows(value: Any, leaf: dict[str, Any], negated: bool) -> bool | None:
+    """Whether a fact's value meets one condition; None when it can't be told."""
+    operator = _OPERATORS.get(leaf.get("operator"))
+    if operator is None or value is None:
+        return None
+    try:
+        met = bool(operator(value, leaf.get("value")))
+    except TypeError:
+        return None
+    return not met if negated else met
+
+
+def fact_results(
+    run: DryRun, scope: dict[str, Any],
+) -> list[tuple[str, str, bool | None, str | None]]:
+    """Each fact the rule compared: its label, the component's value in plain
+    words, whether that follows the rule (None when it can't be told), and
+    what the rule wants when it doesn't."""
+    wants = dict(needed_lines(run, scope))
+    checks: dict[str, list[bool | None]] = {}
+    for leaf, negated in _leaves(_json(run.rule or "")):
+        fact = leaf["fact"]
+        checks.setdefault(fact, []).append(_follows(run.fact_values.get(fact), leaf, negated))
+    rows: list[tuple[str, str, bool | None, str | None]] = []
+    for fact, value in run.fact_values.items():
+        results = checks.get(fact) or [None]
+        follows = None if None in results else all(results)
+        label = _label(fact, scope)
+        rows.append((label, actual_words(value), follows, wants.get(label) if follows is False else None))
+    for fact in missing_facts(run):
+        label = _label(fact, scope)
+        rows.append((label, "not reported", False, wants.get(label)))
+    return rows

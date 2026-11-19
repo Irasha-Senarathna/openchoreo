@@ -1245,9 +1245,7 @@ async def test_a_test_of_an_unsaved_edit_ends_in_its_save_card(monkeypatch):
     assert built == [_STEP2]
     assert _confirmation(events)["tested"] is True
     (card,) = _save_cards(events)
-    assert _components(card)[0]["note"].startswith(
-        "**Tested on order-api: Failed.** order-api doesn't meet this rule.",
-    )
+    assert _components(card)[0]["resultTitle"] == "Tested on order-api: Failed"
     assert _questions(events) == []
     assert "tested" not in _CARD  # the card it was built from is unchanged
 
@@ -1344,10 +1342,10 @@ async def test_a_check_tested_as_it_is_drafted_gets_a_tested_save_card(monkeypat
     assert seen["edit_phase"] is None
     assert built == [drafted]
     assert _confirmation(events)["tested"] is True
-    # The result once, in the test card's words, not the model's as well.
-    note = _components(_save_cards(events)[0])[0]["note"]
-    assert note.startswith("**Tested on order-api: Failed.**")
-    assert "Dry-run result" not in note
+    # The result once, as the card's rows, not in the model's words as well.
+    root = _components(_save_cards(events)[0])[0]
+    assert root["resultTitle"] == "Tested on order-api: Failed"
+    assert "Dry-run result" not in root.get("note", "")
 
 
 async def test_a_test_with_nothing_unsaved_shows_the_test_card(monkeypatch):

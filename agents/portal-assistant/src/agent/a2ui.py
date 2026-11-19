@@ -22,6 +22,7 @@ from src.agent.dry_run_view import (
     DryRun,
     actual_lines,
     entity_name,
+    fact_results,
     needed_lines,
     reason_words,
 )
@@ -207,8 +208,22 @@ def _change_row(i: int, row: Any) -> dict[str, Any]:
     return change
 
 
+def _result_line(i: int, label: str, value: str, follows: bool | None, wants: str | None) -> dict[str, Any]:
+    """One fact of a test's result: the component's value, ticked when it
+    follows the rule, crossed with what the rule wants when it doesn't."""
+    line: dict[str, Any] = {"id": f"result_{i}", "component": "RuleLine", "label": label, "value": value}
+    if follows is not None:
+        line["mark"] = "pass" if follows else "fail"
+    if wants:
+        line["hint"] = f"the rule wants {wants}"
+    return line
+
+
 def save_card_surface(
-    confirmation: dict[str, Any], scope: dict[str, Any], note: str | None = None,
+    confirmation: dict[str, Any],
+    scope: dict[str, Any],
+    note: str | None = None,
+    run: DryRun | None = None,
 ) -> dict[str, Any]:
     """The confirm card as a SaveCard: the same signed change, in the change card's style.
 
@@ -217,7 +232,8 @@ def save_card_surface(
     before. Code adds the rule in plain words when it can be shown exactly:
     what changes for an edit, the conditions for a new check. ``note`` is
     the reply's own words (Markdown), shown at the top of the card, since the
-    drawer shows the card instead of the reply's text.
+    drawer shows the card instead of the reply's text. ``run``: the test it
+    was tried in, shown above the note, one row per fact.
     """
     rows: list[dict[str, Any]] = []
     if confirmation.get("kind") == "update":
@@ -236,7 +252,13 @@ def save_card_surface(
     }
     if note:
         root["note"] = note
-    return _surface([root, *rows], kind="save-card")
+    results: list[dict[str, Any]] = []
+    if run:
+        name, _ = entity_name(run.entity_ref)
+        root["resultTitle"] = f"Tested on {name}: {_RESULT_WORDS[run.status]}"
+        results = [_result_line(i, *row) for i, row in enumerate(fact_results(run, scope))]
+        root["result"] = [line["id"] for line in results]
+    return _surface([root, *rows, *results], kind="save-card")
 
 
 def _pick(component: str, i: int, pick: Pick, kind: str) -> dict[str, Any]:
@@ -567,29 +589,18 @@ _BEGINNER_NEXT = {
 
 
 def dry_run_note(run: DryRun, scope: dict[str, Any], *, example: bool = False) -> str:
-    """A dry-run's result at the top of the save card that follows it, as
-    Markdown in its test card's words: the result, the summary, and for each
-    fact what the rule needs and what the component has. For a beginner, what
-    it means too (``example``: their practice check, which isn't saved)."""
-    name, _kind, summary, sections = _test_words(run, scope)
-    needs, has = (dict(rows) for _label, rows in sections)
-    lines = [
-        f"- {label}: "
-        + ", ".join(
-            part for part in (
-                f"the rule needs {needs[label]}" if label in needs else "",
-                f"{name} has {has[label]}" if label in has else "",
-            ) if part
-        )
-        for label in dict.fromkeys([*needs, *has])
-    ]
-    head = f"**Tested on {name}: {_RESULT_WORDS[run.status]}.** {summary}"
-    after = ""
+    """What a dry-run's result means, under its rows at the top of the save
+    card that follows it (save_card_surface): why the check doesn't apply,
+    and for a beginner what passing or failing means (``example``: their
+    practice check, which isn't saved). Empty when the rows say it all."""
+    name, _kind, summary, _sections = _test_words(run, scope)
+    if run.status == "not-applicable":
+        return summary
     if example:
-        after = _EXAMPLE_NEXT.get(run.status, "").format(name=name)
-    elif scope.get("experience") == "beginner" and not scope.get("check_id"):
-        after = _BEGINNER_NEXT.get(run.status, "").format(name=name)
-    return "\n\n".join(filter(None, [head, "\n".join(lines), after]))
+        return _EXAMPLE_NEXT.get(run.status, "").format(name=name)
+    if scope.get("experience") == "beginner" and not scope.get("check_id"):
+        return _BEGINNER_NEXT.get(run.status, "").format(name=name)
+    return ""
 
 
 def dry_run_card_surface(run: DryRun, scope: dict[str, Any]) -> dict[str, Any]:

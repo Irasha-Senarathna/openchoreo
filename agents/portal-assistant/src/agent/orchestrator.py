@@ -494,7 +494,10 @@ def _edit_phase(messages: list[dict[str, str]], scope: dict[str, Any] | None) ->
 
 
 def _save_card_ui(
-    confirmation: dict[str, Any], scope: dict[str, Any] | None, note: str | None = None,
+    confirmation: dict[str, Any],
+    scope: dict[str, Any] | None,
+    note: str | None = None,
+    run: DryRun | None = None,
 ) -> dict[str, Any]:
     """The confirm card again as an A2UI SaveCard, sent right after it.
 
@@ -506,7 +509,7 @@ def _save_card_ui(
     wire = ConfirmationRequiredEvent.model_validate(confirmation).model_dump(
         mode="json", exclude_none=True,
     )
-    return {"type": "a2ui", "messages": [save_card_surface(wire, scope or {}, note)]}
+    return {"type": "a2ui", "messages": [save_card_surface(wire, scope or {}, note, run)]}
 
 
 def _add_note(messages: list[dict[str, str]], note: str) -> list[dict[str, str]]:
@@ -795,7 +798,9 @@ async def stream_chat(
                         None if edit_phase == "test" else without_test_summary(note),
                     ]))
                 yield _emit_event(confirmation)
-                yield _emit_event(_save_card_ui(confirmation, scope, note))
+                yield _emit_event(_save_card_ui(
+                    confirmation, scope, note, dry_runs[-1] if dry_runs else None,
+                ))
 
             # An edit question waiting for the user's answer: a card that
             # shows the change in plain words, with answer buttons, built by
