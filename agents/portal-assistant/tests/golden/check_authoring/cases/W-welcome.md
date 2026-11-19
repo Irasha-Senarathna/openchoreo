@@ -36,11 +36,10 @@ Run it once per level.
   fixed choice "Guide me through creating my first check" and "Something
   else?".
 - **I'm familiar with checks** (sends "I'm familiar with checks. Show me the
-  available facts."): "Facts you can use", up to 3 sections by domain (e.g.
-  Code access, Code scanning, Deployments), each line a fact in plain words
-  with an example check; no choices; `summary` ends with "Pick the domain you
-  need. Need any clarification on these facts, or describe the rule you want
-  below?"
+  available facts."): "Facts you can use", 3 different domains with 2 lines
+  each (a fact in plain words and an example check); `summary` says these are
+  some of them and ends with "Pick a domain and tell me what you need below,
+  or ask about any of these facts."; no choices, no "Something else?".
 - **Edit:** no picker — the drawer's intro: the current rule, "Explain this
   rule", "How can I improve this?" and Type your own.
 
