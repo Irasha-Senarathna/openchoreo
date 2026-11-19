@@ -217,11 +217,13 @@ _WELCOME_LEVELS = {
         "a draft, or publish it)."
     ),
     "experienced": (
-        "The user is familiar with checks. Title it like \"Let's write your check\", and "
-        "one short sentence in `summary`. Add one section \"Facts you can use\": up to 8 "
-        "lines from the \"Available facts\", `label` what the fact measures in plain words, "
-        "`value` its kind of value (e.g. \"Yes / No\", \"a number\", \"public, private or "
-        "internal\")."
+        "The user is familiar with checks and asked for the available facts. Title it like "
+        "\"Facts you can use\". In `summary`, one short sentence saying these are the kinds "
+        "of facts and checks they can write, by domain. Then one section per domain the "
+        "\"Available facts\" cover (up to 3, e.g. \"Code access\", \"Code scanning\", "
+        "\"Deployments\"), each with up to 3 lines: `label` what a fact measures in plain "
+        "words, `value` an example check with it (e.g. \"Default branch must be "
+        "protected\"). Use different domains, not one."
     ),
 }
 
@@ -285,8 +287,9 @@ def _welcome_note(scope: dict[str, Any]) -> str:
         first_steps=(
             "Leave `choices` empty: the portal adds the options."
             if experience in _NEW_WELCOME_CHOICES
-            else "Leave `choices` empty, and end `summary` by asking whether they need any "
-            "more clarification on the facts, or to describe the rule they want below."
+            else "Leave `choices` empty, and end `summary` with exactly: \"Pick the domain "
+            "you need. Need any clarification on these facts, or describe the rule you want "
+            "below?\""
         ),
     )
 

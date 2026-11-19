@@ -31,12 +31,16 @@ checks". Picking one sends its message as the first turn; the reply is the
 welcome for that level (`scope.experience`: `beginner` / `experienced`).
 Run it once per level.
 
-- **New to checks:** says what a check is, a "How it works" section, and the
+- **New to checks** (sends "I'm new to checks. Walk me through it, with
+  examples."): says what a check is, a "How it works" section, and the
   fixed choices "Help me understand security checks" and "Guide me through
   creating my first check".
-- **I'm familiar with checks:** one short sentence, a "Facts you can use"
-  section in plain words, and the fixed choices "Show me available facts and
-  operators" and "Help me write a check from my description".
+- **I'm familiar with checks** (sends "I'm familiar with checks. Show me the
+  available facts."): "Facts you can use", up to 3 sections by domain (e.g.
+  Code access, Code scanning, Deployments), each line a fact in plain words
+  with an example check; no choices; `summary` ends with "Pick the domain you
+  need. Need any clarification on these facts, or describe the rule you want
+  below?"
 - **Edit:** no picker — the drawer's intro: the current rule, "Explain this
   rule", "How can I improve this?" and Type your own.
 
