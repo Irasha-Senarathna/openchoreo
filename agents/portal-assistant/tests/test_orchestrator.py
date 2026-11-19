@@ -1713,7 +1713,7 @@ async def test_a_welcome_written_only_in_its_card_is_shown(monkeypatch):
     ("experienced", ['"Facts you can use"', "Leave `choices` empty"]),
     (None, [
         '"Ways to work"', '"New to checks"', '"I\'m familiar with checks"',
-        "with no example rule. First, what this is for",
+        "Checks help every team follow your security standards.",
     ]),
 ])
 def test_the_welcome_suits_the_users_experience(experience, words):
