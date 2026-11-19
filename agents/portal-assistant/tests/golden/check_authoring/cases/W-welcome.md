@@ -39,8 +39,7 @@ Run it once per level.
 - **I'm familiar with checks** (sends "I'm familiar with checks. Show me the
   available facts."): "Facts you can use", 5 different areas with 2 lines
   each (a fact in plain words and an example check); `summary` says these are
-  some of them and ends with "Which area would you like, or what's your own
-  rule?"; no choices, no "Something else?".
+  some of them and ends with "Would you like to write a check from this list, or do you have your own rule in mind?"; no choices, no "Something else?".
 - **Edit:** no picker — the drawer's intro: the current rule, "Explain this
   rule", "How can I improve this?" and Type your own.
 

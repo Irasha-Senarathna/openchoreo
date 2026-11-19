@@ -1712,7 +1712,7 @@ async def test_a_welcome_written_only_in_its_card_is_shown(monkeypatch):
     ]),
     ("experienced", [
         '"Facts you can use"', "Leave `choices` empty", "one section per area",
-        "Which area would you like, or what's your own rule?",
+        "Would you like to write a check from this list, or do you have your own rule in mind?",
     ]),
     (None, [
         '"Ways to work"', '"New to checks"', '"I\'m familiar with checks"',

@@ -287,8 +287,8 @@ def _welcome_note(scope: dict[str, Any]) -> str:
         first_steps=(
             "Leave `choices` empty: the portal adds the options."
             if experience in _NEW_WELCOME_CHOICES
-            else "Leave `choices` empty, and end `summary` with exactly: \"Which area "
-            "would you like, or what's your own rule?\""
+            else "Leave `choices` empty, and end `summary` with exactly: \"Would you like to "
+            "write a check from this list, or do you have your own rule in mind?\""
         ),
     )
 
