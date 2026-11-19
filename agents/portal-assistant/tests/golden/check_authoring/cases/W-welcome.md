@@ -33,8 +33,8 @@ Run it once per level.
 
 - **New to checks** (sends "I'm new to checks. Walk me through it, with
   examples."): says what a check is, a "How it works" section, and the
-  fixed choices "Help me understand security checks" and "Guide me through
-  creating my first check".
+  fixed choice "Guide me through creating my first check" and "Something
+  else?".
 - **I'm familiar with checks** (sends "I'm familiar with checks. Show me the
   available facts."): "Facts you can use", up to 3 sections by domain (e.g.
   Code access, Code scanning, Deployments), each line a fact in plain words
