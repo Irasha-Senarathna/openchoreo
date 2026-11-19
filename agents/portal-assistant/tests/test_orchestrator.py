@@ -1692,7 +1692,10 @@ async def test_a_welcome_written_only_in_its_card_is_shown(monkeypatch):
 
 
 @pytest.mark.parametrize(("experience", "words"), [
-    ("beginner", ['"How it works"', "Leave `choices` empty"]),
+    ("beginner", [
+        '"How it works"', "Leave `choices` empty",
+        "Need any clarification, or tell me what you'd like your check to make sure of?",
+    ]),
     ("experienced", ['"Facts you can use"', "Leave `choices` empty"]),
     (None, ['"Ways to work"', '"New to checks"', '"I\'m familiar with checks"']),
 ])

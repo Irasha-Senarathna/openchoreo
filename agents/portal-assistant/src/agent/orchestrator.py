@@ -214,7 +214,8 @@ _WELCOME_LEVELS = {
         "\"Available facts\", and that you will go one step at a time. Add one section "
         "\"How it works\" with four lines: Describe it (in your own words), I draft the "
         "rule (you see it before anything is saved), Test it (on a component), Save it (as "
-        "a draft, or publish it)."
+        "a draft, or publish it). End `summary` with exactly: \"Need any clarification, or "
+        "tell me what you'd like your check to make sure of?\" — don't ask which area."
     ),
     "experienced": (
         "The user is familiar with checks and asked for the available facts. Title it like "
