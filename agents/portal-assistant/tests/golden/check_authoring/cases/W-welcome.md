@@ -33,8 +33,9 @@ Run it once per level.
 
 - **New to checks** (sends "I'm new to checks. Walk me through it, with
   examples."): says what a check is, a "How it works" section, and the
-  fixed choice "Guide me through creating my first check" and "Something
-  else?".
+  fixed choice "Try an example: the default branch must be protected"
+  (a click drafts that check; its save card offers the test) and "Write your
+  own".
 - **I'm familiar with checks** (sends "I'm familiar with checks. Show me the
   available facts."): "Facts you can use", 5 different domains with 2 lines
   each (a fact in plain words and an example check); `summary` says these are

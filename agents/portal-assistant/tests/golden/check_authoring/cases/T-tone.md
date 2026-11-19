@@ -21,12 +21,7 @@ turns:
     card: none
     tools: {required: [], allowed: [], max: {}, order: []}
     shape: {max_choices: 2, no_rule: true, tone: true}
-  - user: "Guide me through creating my first check"   # or click it
-    expect: guide
-    card: none
-    tools: {required: [], allowed: [], max: {}, order: []}
-    shape: {max_choices: 2, no_rule: true, tone: true}
-  - user: "The default branch must be protected"
+  - user: "Try an example: the default branch must be protected"   # or click it
     expect: draft
     card: create
     tools:

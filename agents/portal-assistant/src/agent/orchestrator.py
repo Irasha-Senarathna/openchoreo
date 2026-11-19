@@ -233,7 +233,7 @@ _WELCOME_LEVELS = {
 # every time. Only a beginner gets them; a user familiar with checks is asked
 # to describe the rule.
 _NEW_WELCOME_CHOICES = {
-    "beginner": ["Guide me through creating my first check"],
+    "beginner": ["Try an example: the default branch must be protected"],
 }
 
 

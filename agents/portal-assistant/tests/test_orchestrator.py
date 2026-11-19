@@ -1799,7 +1799,7 @@ async def test_a_chat_opened_before_a_level_asks_how_to_work_in_the_models_words
 
 
 @pytest.mark.parametrize(("experience", "options"), [
-    ("beginner", ["Guide me through creating my first check"]),
+    ("beginner", ["Try an example: the default branch must be protected"]),
     ("experienced", []),
 ])
 async def test_a_new_check_welcome_offers_the_same_options_for_each_level(
