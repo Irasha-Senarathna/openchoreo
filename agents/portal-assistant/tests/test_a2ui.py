@@ -293,6 +293,24 @@ def test_the_notice_card():
     assert (answer["component"], answer["placeholder"]) == (
         "AskField", "Or describe a different check",
     )
+    assert "ideas" not in root and "question" not in root
+
+
+def test_the_notice_card_with_ideas_to_read():
+    view = NoticeView(
+        tone="warn", title="Can't build this check yet", summary="There's no fact for x.",
+        ideas_label="Checks you could write instead", ideas=["The repo must be private"],
+        question="Would you like to write one of these, or something else?",
+    )
+
+    components = _components(notice_card_surface(view))
+    root = components["root"]
+
+    assert root["ideasLabel"] == "Checks you could write instead"
+    assert root["ideas"] == ["The repo must be private"]
+    assert root["question"] == "Would you like to write one of these, or something else?"
+    assert (root["picks"], root["answer"], root["footer"]) == ([], [], [])
+    assert set(components) == {"root"}
     assert root["footer"] == []
     assert "note" not in root
 

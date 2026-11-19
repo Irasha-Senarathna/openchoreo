@@ -56,6 +56,11 @@ class NoticeView:
     subtitle: str | None = None
     picks_label: str | None = None
     picks: list[Pick] = field(default_factory=list)
+    # Checks the user could write instead, in words to read, not to click.
+    ideas_label: str | None = None
+    ideas: list[str] = field(default_factory=list)
+    # Asked after the ideas; the user types the answer in the message box.
+    question: str | None = None
     chips_label: str | None = None
     chips: list[Pick] = field(default_factory=list)
     buttons: list[Pick] = field(default_factory=list)
@@ -81,8 +86,10 @@ def _first_upper(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def _what_it_measures(words: str) -> str:
-    """ "whether a CODEOWNERS file exists" → "A CODEOWNERS file exists"."""
+def _idea(words: str) -> str:
+    """ "the repo must have a CODEOWNERS file" → "The repo must have a
+    CODEOWNERS file"; "whether a CODEOWNERS file exists" → "A CODEOWNERS
+    file exists"."""
     words = _plain(words)
     return _first_upper(re.sub(r"^whether\s+", "", words, flags=re.IGNORECASE))
 
@@ -102,11 +109,10 @@ def _no_fact(message: str, scope: dict[str, Any]) -> NoticeView | None:
     if not match:
         return None
     known = _facts(scope)
-    picks: list[Pick] = []
+    ideas: list[str] = []
     for fact, words in _FACT_WITH_WORDS_RE.findall(message):
-        if fact in known and all(p.label != _what_it_measures(words) for p in picks):
-            label = _what_it_measures(words)
-            picks.append(Pick(label, f"Make a check on this instead: {label[:1].lower()}{label[1:]}"))
+        if fact in known and _idea(words) not in ideas:
+            ideas.append(_idea(words))
     chips = [
         Pick(_first_upper(option), f"I mean: {option}") for option in _other_options(message)
     ]
@@ -116,11 +122,15 @@ def _no_fact(message: str, scope: dict[str, Any]) -> NoticeView | None:
         title="Can't build this check yet",
         subtitle="No fact measures this",
         summary=f"There's no fact for {subject}.",
-        picks_label="You could check instead" if picks else None,
-        picks=picks[:_MAX_PICKS],
+        ideas_label="Checks you could write instead" if ideas else None,
+        ideas=ideas[:_MAX_PICKS],
+        question="Would you like to write one of these, or something else?"
+        if ideas else "What would you like to check instead?",
         chips_label="Or did you mean" if chips else None,
         chips=chips[:3],
-        ask="Or describe a different check",
+        # "Tell me something else" only next to answers to click: otherwise
+        # the question already asks the user to type.
+        ask="Or describe a different check" if chips else None,
     )
 
 

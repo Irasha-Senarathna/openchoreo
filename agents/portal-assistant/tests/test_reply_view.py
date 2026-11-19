@@ -33,16 +33,44 @@ def test_no_fact_reply_offers_the_close_facts_and_what_else_was_meant():
 
     assert (view.tone, view.title) == ("warn", "Can't build this check yet")
     assert view.summary == "There's no fact for whether a README file exists."
-    assert view.picks == [
-        Pick("A CODEOWNERS file exists", "Make a check on this instead: a CODEOWNERS file exists"),
-        Pick("A SECURITY.md file exists", "Make a check on this instead: a SECURITY.md file exists"),
-    ]
+    assert view.picks == []
+    assert view.ideas == ["A CODEOWNERS file exists", "A SECURITY.md file exists"]
     assert [c.label for c in view.chips] == [
         "Must have a README",
         "Must have README in a specific path",
         "README must contain certain content",
     ]
     assert view.chips[1].message == "I mean: must have README in a specific path"
+    assert view.ask == "Or describe a different check"
+
+
+def test_no_fact_ideas_are_words_to_read_with_a_question_and_no_box():
+    """2026-11-19: the checks to write instead are part of the reply, not
+    answers to click, and with nothing to click there is no "Tell me
+    something else": the question asks the user to type."""
+    reply = (
+        "No available fact measures whether a repo has a README file, so I can't build this "
+        "check yet. Checks you could write instead: `githubHasCodeowners` (the repo must have "
+        "a CODEOWNERS file) and `githubVisibility` (the repo must be private). Would you like "
+        "to write one of these, or something else?"
+    )
+
+    view = notice_view(reply, _SCOPE)
+
+    assert view.ideas_label == "Checks you could write instead"
+    assert view.ideas == ["The repo must have a CODEOWNERS file", "The repo must be private"]
+    assert view.question == "Would you like to write one of these, or something else?"
+    assert (view.picks, view.chips, view.ask) == ([], [], None)
+
+
+def test_no_fact_without_ideas_still_asks():
+    reply = "No available fact measures README content, so I can't build this check yet."
+
+    view = notice_view(reply, _SCOPE)
+
+    assert (view.ideas, view.ideas_label) == ([], None)
+    assert view.question == "What would you like to check instead?"
+    assert view.ask is None
 
 
 def test_an_other_options_line_is_read_too():
@@ -63,7 +91,7 @@ def test_a_fact_that_does_not_exist_is_not_offered():
         "`githubHasCodeowners` (whether a CODEOWNERS file exists)."
     )
 
-    assert [p.label for p in notice_view(reply, _SCOPE).picks] == ["A CODEOWNERS file exists"]
+    assert notice_view(reply, _SCOPE).ideas == ["A CODEOWNERS file exists"]
 
 
 def test_no_retriever_for_the_kind():

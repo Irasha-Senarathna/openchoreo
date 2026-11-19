@@ -274,9 +274,10 @@ def _pick(component: str, i: int, pick: Pick, kind: str) -> dict[str, Any]:
 
 
 def notice_card_surface(view: NoticeView) -> dict[str, Any]:
-    """A reply that drafts no rule, as a card: what's wrong in one sentence
-    and clear answers to click, with a box to type your own when the view
-    asks for one. A click or a typed answer is sent as the next message.
+    """A reply that drafts no rule, as a card: what's wrong in one sentence,
+    ideas to read and a question, or clear answers to click, with a box to
+    type your own when the view asks for one. A click or a typed answer is
+    sent as the next message.
     """
     picks = [_pick("PickRow", i, p, "pick") for i, p in enumerate(view.picks)]
     chips = [_pick("PickChip", i, p, "chip") for i, p in enumerate(view.chips)]
@@ -301,11 +302,15 @@ def notice_card_surface(view: NoticeView) -> dict[str, Any]:
     for key, value in (
         ("subtitle", view.subtitle),
         ("picksLabel", view.picks_label),
+        ("ideasLabel", view.ideas_label),
+        ("question", view.question),
         ("chipsLabel", view.chips_label),
         ("note", view.note),
     ):
         if value:
             card[key] = value
+    if view.ideas:
+        card["ideas"] = view.ideas
     return _surface([card, *picks, *chips, *answer, *buttons], kind="notice")
 
 

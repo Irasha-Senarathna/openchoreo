@@ -359,7 +359,7 @@ def test_no_fact_reply_is_not_forced_into_the_check_format():
     prompt = _render(available_fact_retrievers=_RETRIEVERS)
 
     assert "No relevant fact retriever available" not in prompt
-    assert "The closest facts are" in prompt
+    assert "Checks you could write instead: `<fact>` (<a check on it, in plain words>)" in prompt
     assert "**Except when no fact fits or no retriever covers the kind**" in prompt
     assert "skip it when no fact fits" in prompt
 
@@ -386,8 +386,10 @@ def test_a_check_authoring_prompt_asks_for_the_reply_card():
         assert "also fill `card`" in prompt
         assert "A value is a few words; a sentence goes in `summary`." in prompt
         assert "show the likely items as `lines` and ask them to type the one they want" in prompt
-        assert "- `choices` (usually empty; at most 2)" in prompt
-        assert "only when they genuinely help the user decide what to do next" in prompt
+        assert "- `choices` (empty in most replies; at most 2)" in prompt
+        assert "Don't add them to every reply." in prompt
+        assert "an easy next step that clearly fits what they asked" in prompt
+        assert 'adds "Tell me something else" next to them, and only then' in prompt
         assert "End every card's `summary` with one short, friendly question" in prompt
         assert 'still uses the "No available fact measures …" wording' in prompt
 
