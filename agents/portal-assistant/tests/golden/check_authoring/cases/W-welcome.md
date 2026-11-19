@@ -34,12 +34,17 @@ Run it once per level.
 - **New to checks** (sends "I'm new to checks. Walk me through it, with
   examples."): says what a check is, a "How it works" section, and the
   fixed choice "Try an example: the default branch must be protected"
-  (a click drafts that check; its save card offers the test) and "Write your
-  own".
+  (a click drafts that check; its save card offers the test) and "Tell me
+  something else".
 - **I'm familiar with checks** (sends "I'm familiar with checks. Show me the
-  available facts."): "Facts you can use", 5 different areas with 2 lines
-  each (a fact in plain words and an example check); `summary` says these are
-  some of them and ends with "Would you like to write a check from this list, or do you have your own rule in mind?"; no choices, no "Something else?".
+  available facts."): "Checks you can write", 5 different areas with 2 lines
+  each (a fact in plain words and an example check); `summary` is exactly
+  "Here are some checks from different areas. They use only a few of the
+  facts you can work with. Would you like to write a check from this list, or
+  see all the facts for a specific area?"; no choices, no "Tell me something
+  else". Then "show me the code scanning facts" gets every code scanning fact
+  and ends with "Do you have a rule in mind? Tell me in your own words."; a
+  requirement instead gets a draft.
 - **Edit:** no picker — the drawer's intro: the current rule, "Explain this
   rule", "How can I improve this?" and Type your own.
 

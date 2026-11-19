@@ -1765,8 +1765,11 @@ async def test_a_welcome_written_only_in_its_card_is_shown(monkeypatch):
         "Need any clarification, or tell me what you'd like your check to make sure of?",
     ]),
     ("experienced", [
-        '"Facts you can use"', "Leave `choices` empty", "one section per area",
-        "Would you like to write a check from this list, or do you have your own rule in mind?",
+        '`title` exactly "Checks you can write"', "Leave `choices` empty.",
+        "one section per area",
+        "Here are some checks from different areas. They use only a few of the facts you can "
+        "work with. Would you like to write a check from this list, or see all the facts for "
+        "a specific area?",
     ]),
     (None, [
         '"Ways to work"', '"New to checks"', '"I\'m familiar with checks"',

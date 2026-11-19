@@ -217,11 +217,11 @@ _WELCOME_LEVELS = {
         "tell me what you'd like your check to make sure of?\" — don't ask which area."
     ),
     "experienced": (
-        "The user is familiar with checks and asked for the available facts. Title it like "
-        "\"Facts you can use\". In `summary`, one short sentence saying these are some of "
-        "the things they can check and there are more (e.g. \"Here are some things you can "
-        "check. There are more.\"). Then one section "
-        "per area the \"Available facts\" cover (5 different areas when the facts have "
+        "The user is familiar with checks and asked for the available facts. `title` "
+        "exactly \"Checks you can write\". `summary` exactly: \"Here are some checks from "
+        "different areas. They use only a few of the facts you can work with. Would you "
+        "like to write a check from this list, or see all the facts for a specific area?\" "
+        "Then one section per area the \"Available facts\" cover (5 different areas when the facts have "
         "them, e.g. \"Code access\", \"Repository hygiene\", \"Code scanning\", "
         "\"Deployment security\", \"Release and reliability\"), each with 2 lines: `label` "
         "what a fact measures in plain words, `value` an example check with it (e.g. "
@@ -303,8 +303,8 @@ def _welcome_note(scope: dict[str, Any]) -> str:
         first_steps=(
             "Leave `choices` empty: the portal adds the options."
             if experience in _NEW_WELCOME_CHOICES
-            else "Leave `choices` empty, and end `summary` with exactly: \"Would you like to "
-            "write a check from this list, or do you have your own rule in mind?\""
+            # The user answers in the message box: a check, or an area.
+            else "Leave `choices` empty."
         ),
     )
 
