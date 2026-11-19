@@ -537,6 +537,21 @@ def dry_run_result_event(run: DryRun, scope: dict[str, Any]) -> dict[str, Any]:
 
 _RESULT_WORDS = {"passed": "Passed", "failed": "Failed", "not-applicable": "Doesn't apply"}
 
+# For someone new to checks, after a new check's test: what the result means
+# and what saving does next.
+_BEGINNER_NEXT = {
+    "passed": (
+        "Good news: {name} already follows this rule, so the check works. Save it as a "
+        "draft to look at it again later (scores don't change yet), or publish it and "
+        "every component gets scored on it."
+    ),
+    "failed": (
+        "{name} doesn't follow this rule yet, so it would fail once the check is "
+        "published. That's what a check is for: it shows who needs to fix something. "
+        "Save it as a draft or publish it, or tell me what to change."
+    ),
+}
+
 
 def dry_run_note(run: DryRun, scope: dict[str, Any]) -> str:
     """A dry-run's result at the top of the save card that follows it, as
@@ -555,7 +570,12 @@ def dry_run_note(run: DryRun, scope: dict[str, Any]) -> str:
         for label in dict.fromkeys([*needs, *has])
     ]
     head = f"**Tested on {name}: {_RESULT_WORDS[run.status]}.** {summary}"
-    return "\n\n".join([head, "\n".join(lines)]) if lines else head
+    after = (
+        _BEGINNER_NEXT.get(run.status, "").format(name=name)
+        if scope.get("experience") == "beginner" and not scope.get("check_id")
+        else ""
+    )
+    return "\n\n".join(filter(None, [head, "\n".join(lines), after]))
 
 
 def dry_run_card_surface(run: DryRun, scope: dict[str, Any]) -> dict[str, Any]:

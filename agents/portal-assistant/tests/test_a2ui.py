@@ -636,6 +636,33 @@ def test_the_save_card_after_a_test_starts_with_its_result():
     )
 
 
+@pytest.mark.parametrize("status, words", [
+    ("passed", "Good news: order-api already follows this rule"),
+    ("failed", "order-api doesn't follow this rule yet"),
+])
+def test_a_beginners_test_result_says_what_it_means_and_what_comes_next(status, words):
+    run = DryRun(status=status, entity_ref="component:default/order-api")
+
+    note = dry_run_note(run, {"experience": "beginner"})
+
+    assert note.startswith(f"**Tested on order-api: {status.capitalize()}.**")
+    assert words in note
+    assert "draft" in note and "publish" in note
+
+
+@pytest.mark.parametrize("scope", [
+    {"experience": "experienced"},
+    {},
+    {"experience": "beginner", "check_id": "c1"},  # an edit
+])
+def test_other_test_results_say_only_the_result(scope):
+    run = DryRun(status="passed", entity_ref="component:default/order-api")
+
+    assert dry_run_note(run, scope) == (
+        "**Tested on order-api: Passed.** order-api meets this rule."
+    )
+
+
 def test_a_result_with_no_facts_is_one_line():
     assert dry_run_note(DryRun(status="passed"), {}) == (
         "**Tested on the component: Passed.** the component meets this rule."
