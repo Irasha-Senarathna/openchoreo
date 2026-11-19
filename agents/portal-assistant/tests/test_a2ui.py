@@ -632,7 +632,7 @@ def test_the_save_card_after_a_test_starts_with_its_result():
 
     assert dry_run_note(run, {}) == (
         "**Tested on order-api: Failed.** order-api doesn't meet this rule.\n\n"
-        "- Visibility: needs private, has public"
+        "- Visibility: the rule needs private, order-api has public"
     )
 
 

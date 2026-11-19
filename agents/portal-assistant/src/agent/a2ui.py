@@ -563,8 +563,8 @@ def dry_run_note(run: DryRun, scope: dict[str, Any]) -> str:
         f"- {label}: "
         + ", ".join(
             part for part in (
-                f"needs {needs[label]}" if label in needs else "",
-                f"has {has[label]}" if label in has else "",
+                f"the rule needs {needs[label]}" if label in needs else "",
+                f"{name} has {has[label]}" if label in has else "",
             ) if part
         )
         for label in dict.fromkeys([*needs, *has])
