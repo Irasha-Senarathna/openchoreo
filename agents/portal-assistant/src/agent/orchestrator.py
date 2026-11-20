@@ -61,7 +61,7 @@ from src.agent.confirm_card import (
 from src.agent.dry_run_view import DryRun, read_dry_run
 from src.agent.problem_view import ToolError, problem_view
 from src.agent.recovery import recover_with_fallback
-from src.agent.reply_view import notice_view
+from src.agent.reply_view import lacks_alternatives, notice_view
 from src.agent.rule_view import change_view, numbered_choices, understood
 from src.agent.stream_events import ConfirmationRequiredEvent
 from src.agent.stream_events import emit as _emit_event
@@ -188,6 +188,15 @@ _KEEP_CONDITIONS_NOTE = (
     "edited rule in a code block."
 )
 
+
+_ALTERNATIVES_NOTE = (
+    "[Automatic check — not written by the user] You said no available fact measures what the "
+    "user asked for, but you suggested no checks they could write instead. Write your reply "
+    "again in the form from \"When no fact fits\": say no available fact measures it, then "
+    "after \"Checks you could write instead:\" give two or three checks on facts from the "
+    "available facts, each as `<fact>` (<the check in plain words>), and end by asking whether "
+    "they want one of these or something else. Use only facts from the available facts."
+)
 
 # The welcome of a check authoring chat, asked for when it opens.
 _WELCOME_NOTE = (
@@ -730,6 +739,31 @@ async def stream_chat(
                     logger.warning(
                         "Edit reply drops a condition the user asked to keep: the rewrite "
                         "failed or still drops it",
+                    )
+
+            # No fact fits, but the reply offers nothing to pick instead: the
+            # card would show only the bare question. One round to name the
+            # closest checks the user could write.
+            if (
+                (scope or {}).get("case_type") == "check_authoring"
+                and not RULE_FENCE_RE.search(message)
+                and lacks_alternatives(message, scope or {})
+            ):
+                yield _emit_event({
+                    "type": "tool_call",
+                    "tool": "suggest_alternatives",
+                    "activeForm": _writing_label(edit_phase, scope),
+                })
+                rewritten = await _rewrite_reply(
+                    agent, stamped_messages, message, _ALTERNATIVES_NOTE,
+                    must_contain="Checks you could write instead",
+                )
+                if rewritten and not lacks_alternatives(rewritten, scope or {}):
+                    logger.info("No-fact reply rewritten with checks to write instead")
+                    message, card = rewritten, None
+                else:
+                    logger.warning(
+                        "No-fact reply has no alternatives: the rewrite failed or still has none",
                     )
 
             # The prompt's "Step 1 — confirm the change" style headings mean

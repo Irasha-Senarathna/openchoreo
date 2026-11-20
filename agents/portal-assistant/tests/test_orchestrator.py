@@ -1929,3 +1929,61 @@ async def test_how_can_i_improve_this_gets_ideas(monkeypatch):
     await _turn(monkeypatch, [{"role": "user", "content": "How can I improve this?"}], "Ideas …",
                 seen=seen, card=_WELCOME_CARD)
     assert seen["messages"][-1]["content"].endswith(orchestrator._DISCUSS_NOTE)
+
+
+# ── "no fact fits" with nothing to pick instead ──────────────────────
+
+_NO_README_SCOPE = {
+    "case_type": "check_authoring",
+    "available_fact_retrievers": [{"id": "githubRepositoryFactRetriever", "facts": [
+        {"name": "githubHasCodeowners", "description": "Whether the branch has a CODEOWNERS file"},
+        {"name": "githubHasSecurityPolicy", "description": "Whether the branch has a SECURITY.md"},
+    ]}],
+}
+_README_CHAT = [{"role": "user", "content": "Repos must have a README"}]
+_BARE_NO_FACT = (
+    "No available fact measures whether a repo has a README, so I can't build this check yet. "
+    "What would you like to check instead?"
+)
+_NO_FACT_WITH_IDEAS = (
+    "No available fact measures whether a repo has a README, so I can't build this check yet. "
+    "Checks you could write instead: `githubHasCodeowners` (the repo must have a CODEOWNERS "
+    "file) and `githubHasSecurityPolicy` (the repo must have a SECURITY.md file). Would you "
+    "like to write one of these, or something else?"
+)
+
+
+async def test_a_no_fact_reply_without_alternatives_is_written_again(monkeypatch):
+    agent = _RewriteAgent(reply=_NO_FACT_WITH_IDEAS)
+
+    events, _built = await _turn(
+        monkeypatch, _README_CHAT, _BARE_NO_FACT, scope=_NO_README_SCOPE, agent=agent,
+    )
+
+    (history,) = agent.calls
+    assert history[-2] == {"role": "assistant", "content": _BARE_NO_FACT}
+    assert history[-1]["content"] == orchestrator._ALTERNATIVES_NOTE
+    assert _done_message(events) == _NO_FACT_WITH_IDEAS
+
+
+async def test_a_no_fact_reply_with_alternatives_is_left_alone(monkeypatch):
+    agent = _RewriteAgent(reply=_BARE_NO_FACT)
+
+    events, _built = await _turn(
+        monkeypatch, _README_CHAT, _NO_FACT_WITH_IDEAS, scope=_NO_README_SCOPE, agent=agent,
+    )
+
+    assert agent.calls == []
+    assert _done_message(events) == _NO_FACT_WITH_IDEAS
+
+
+async def test_a_rewrite_that_still_has_no_alternatives_is_not_used(monkeypatch):
+    # One round only: the first reply is kept and the card asks what to check.
+    agent = _RewriteAgent(reply=_BARE_NO_FACT.replace("instead", "otherwise"))
+
+    events, _built = await _turn(
+        monkeypatch, _README_CHAT, _BARE_NO_FACT, scope=_NO_README_SCOPE, agent=agent,
+    )
+
+    assert len(agent.calls) == 1
+    assert _done_message(events) == _BARE_NO_FACT

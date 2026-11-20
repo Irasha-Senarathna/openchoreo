@@ -134,6 +134,19 @@ def _no_fact(message: str, scope: dict[str, Any]) -> NoticeView | None:
     )
 
 
+def lacks_alternatives(message: str, scope: dict[str, Any]) -> bool:
+    """A "no fact fits" reply that offers the user nothing to pick from.
+
+    True when the reply says no fact measures the request, facts exist, and
+    the card would have neither checks to write instead nor options to ask
+    "did you mean" about: it would show only the bare question.
+    """
+    if not _facts(scope):
+        return False
+    view = _no_fact(message, scope)
+    return bool(view and not view.ideas and not view.chips)
+
+
 def _kind_words(kind: str) -> str:
     kind = _plain(kind)
     return _first_upper(kind if kind.lower().endswith("s") else f"{kind}s")

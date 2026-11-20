@@ -4,7 +4,7 @@
 """Tests for reading check authoring replies that draft no rule."""
 import pytest
 
-from src.agent.reply_view import Pick, notice_view
+from src.agent.reply_view import Pick, lacks_alternatives, notice_view
 
 _SCOPE = {
     "case_type": "check_authoring",
@@ -140,3 +140,14 @@ def test_which_value_reply():
 ])
 def test_other_replies_get_no_notice(reply):
     assert notice_view(reply, _SCOPE) is None
+
+
+def test_a_no_fact_reply_with_nothing_to_pick_lacks_alternatives():
+    bare = (
+        "No available fact measures whether a repo has a README, so I can't build this check "
+        "yet. What would you like to check instead?"
+    )
+    assert lacks_alternatives(bare, _SCOPE)
+    assert not lacks_alternatives(_README, _SCOPE)  # names facts and other options
+    assert not lacks_alternatives("Here is your check.", _SCOPE)
+    assert not lacks_alternatives(bare, {"case_type": "check_authoring"})  # no facts at all
