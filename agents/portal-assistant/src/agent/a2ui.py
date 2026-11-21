@@ -26,6 +26,7 @@ from src.agent.dry_run_view import (
     needed_lines,
     reason_words,
 )
+from src.agent.existing_check import ExistingCheckView
 from src.agent.reply_view import NoticeView, Pick
 from src.agent.rule_view import ChangeView, rule_lines, saved_change_view
 from src.models import ReplyCard
@@ -37,6 +38,7 @@ A2UI_VERSION = "1.0"
 # instead of proposing, the SaveCard of a check change, the NoticeCard /
 # PickRow / PickChip of a reply that drafts no rule, the ReplyCard /
 # ReplySection / ReplyLine the model fills for its other replies, the
+# ExistingCheckCard of a new check like a saved one, the
 # TestCard of a dry-run and the MessageCard
 # when it doesn't, drawn with the portal's components.
 # A2UI's processor needs a catalog on the surface even though the spec
@@ -398,6 +400,45 @@ def message_card_surface(text: str) -> dict[str, Any]:
     """A check authoring reply that no other card shows, as a card with its
     text (Markdown), so every reply in the chat reads the same way."""
     return _surface([{"id": "root", "component": "MessageCard", "text": text}], kind="message")
+
+
+def existing_check_surface(view: ExistingCheckView) -> dict[str, Any]:
+    """A drafted new check like a saved one, as a card in place of its save
+    card: the check found and why editing it is recommended, its rule (and
+    the new one when they differ) in plain words, and two buttons.
+
+    The first moves the chat to that check in the drawer (``check``), as a
+    save does, and sends ``editMessage`` when there is one. "Create a
+    separate check" sends its message and gets the draft's save card.
+    Nothing is saved from this card.
+    """
+    rule = [_rule_line(i, label, value) for i, (label, value) in enumerate(view.rule)]
+    draft = [
+        {**_rule_line(i, label, value), "id": f"draft_{i}"}
+        for i, (label, value) in enumerate(view.draft)
+    ]
+    separate = _button(
+        "separate", "Create a separate check", "create_separate", view.separate_message,
+        variant="borderless",
+    )
+    root: dict[str, Any] = {
+        "id": "root",
+        "component": "ExistingCheckCard",
+        "title": view.title,
+        "subtitle": view.subtitle,
+        "summary": view.summary,
+        "question": view.question,
+        "ruleLabel": view.rule_label,
+        "rule": [line["id"] for line in rule],
+        "draft": [line["id"] for line in draft],
+        "editLabel": view.edit_label,
+        "nextStep": view.next_step,
+        "check": view.check,
+        "footer": [separate[0]["id"]],
+    }
+    if view.edit_message:
+        root["editMessage"] = view.edit_message
+    return _surface([root, *rule, *draft, *separate], kind="existing-check")
 
 
 # How much of the model's card is shown: enough for a reply, never a wall.

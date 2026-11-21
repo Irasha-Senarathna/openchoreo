@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.agent import orchestrator
+from src.agent import existing_check, orchestrator
 from src.agent.dry_run_view import DryRun
 from src.agent.orchestrator import _stamp_current_time
 from src.agent.stream_parser import ChatResponseParser
@@ -28,6 +28,16 @@ _PREFIX = "[current server time: 2026-07-14T12:00:00+00:00]\n"
 def _freeze_clock(monkeypatch):
     """Pin the server clock so the stamped prefix is deterministic."""
     monkeypatch.setattr(orchestrator, "get_current_utc", lambda: _FIXED)
+
+
+@pytest.fixture(autouse=True)
+def _no_saved_check_like_the_draft(monkeypatch):
+    """No saved check like a drafted new one, unless a test says so: the
+    lookup would call Backstage."""
+    async def _none(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(orchestrator, "find_existing_check", _none)
 
 
 def test_empty_input_returns_unchanged():
@@ -1987,3 +1997,104 @@ async def test_a_rewrite_that_still_has_no_alternatives_is_not_used(monkeypatch)
 
     assert len(agent.calls) == 1
     assert _done_message(events) == _BARE_NO_FACT
+
+
+# ── a drafted new check like a saved one ─────────────────────────────
+
+_NEW_SCOPE = {"case_type": "check_authoring"}
+_DRAFT_CHAT = [{"role": "user", "content": "Repos must have a push in the last 30 days"}]
+_FOUND = existing_check.ExistingCheck(
+    match="same", reason="rule", id="c1", name="Recent push", description="",
+    fact_ids=["githubRepositoryFactRetriever"], status="draft",
+    rule='{"all":[{"fact":"githubDaysSinceLastPush","operator":"lessThanInclusive","value":30}]}',
+)
+
+
+async def _new_check_turn(monkeypatch, messages, found, scope=_NEW_SCOPE, reply=_DRAFTED):
+    """A new check's turn: the model replies ``reply``, a draft gets a create
+    card, and ``found`` is the saved check like it. Returns (events, the
+    lookups' messages, whether the model ran)."""
+    lookups, ran = [], []
+
+    async def _fake_find(confirmation, messages, *, backstage_token):
+        lookups.append(messages)
+        return found
+
+    async def _fake_build_agent(token, scope, *, user_sub="", backstage_token=None, edit_phase=None):
+        return object(), [], {}
+
+    async def _fake_chunks(agent, messages, parser, **_kwargs):
+        ran.append(True)
+        parser.set_message(reply)
+        return
+        yield  # makes this an async generator
+
+    async def _fake_confirmation(message, scope, *, user_sub, backstage_token):
+        return {**_CARD, "kind": "create"}
+
+    monkeypatch.setattr(orchestrator, "find_existing_check", _fake_find)
+    monkeypatch.setattr(orchestrator, "_build_agent", _fake_build_agent)
+    monkeypatch.setattr(orchestrator, "_yield_chunks", _fake_chunks)
+    monkeypatch.setattr(orchestrator, "build_confirmation", _fake_confirmation)
+    monkeypatch.setattr(existing_check, "build_confirmation", _fake_confirmation)
+    events = [
+        ev async for ev in orchestrator.stream_chat(
+            messages=messages, token="t", user_sub="u", scope=scope, backstage_token="b",
+        )
+    ]
+    return events, lookups, bool(ran)
+
+
+async def test_a_draft_like_a_saved_check_gets_its_card_instead_of_the_save_card(monkeypatch):
+    events, lookups, _ran = await _new_check_turn(monkeypatch, _DRAFT_CHAT, _FOUND)
+
+    assert lookups == [_DRAFT_CHAT]
+    assert not _has_card(events)
+    (event,) = _a2ui(events)
+    root = _components(event)[0]
+    assert root["component"] == "ExistingCheckCard"
+    assert root["title"] == "This check is already a draft"
+    assert root["check"]["checkId"] == "c1"
+    # The reply is still the draft, for the turns after it.
+    assert _done_message(events) == _DRAFTED
+
+
+async def test_a_draft_like_no_saved_check_gets_the_save_card_as_before(monkeypatch):
+    events, lookups, _ran = await _new_check_turn(monkeypatch, _DRAFT_CHAT, None)
+
+    assert len(lookups) == 1
+    assert _has_card(events)
+    (event,) = _a2ui(events)
+    assert _components(event)[0]["component"] == "SaveCard"
+
+
+@pytest.mark.parametrize("scope, messages", [
+    # The welcome's practice example.
+    ({**_NEW_SCOPE, "experience": "beginner"}, [{"role": "user", "content": _EXAMPLE}]),
+    # An edit chat.
+    (_EDIT_SCOPE, [
+        {"role": "user", "content": "Make it 60"},
+        {"role": "assistant", "content": _STEP1},
+        {"role": "user", "content": "yes"},
+    ]),
+])
+async def test_no_lookup_outside_a_new_checks_draft(monkeypatch, scope, messages):
+    _events, lookups, _ran = await _new_check_turn(monkeypatch, messages, _FOUND, scope=scope)
+
+    assert lookups == []
+
+
+async def test_create_a_separate_check_gets_the_save_card_without_the_model(monkeypatch):
+    chat = [
+        *_DRAFT_CHAT,
+        {"role": "assistant", "content": _DRAFTED},
+        {"role": "user", "content": "Create a separate check instead of editing Recent push"},
+    ]
+
+    events, lookups, ran = await _new_check_turn(monkeypatch, chat, _FOUND)
+
+    assert not ran and lookups == []
+    assert _has_card(events)
+    (event,) = _a2ui(events)
+    assert _components(event)[0]["component"] == "SaveCard"
+    assert _done_message(events) == _DRAFTED

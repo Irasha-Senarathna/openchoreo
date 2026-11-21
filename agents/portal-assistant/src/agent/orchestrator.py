@@ -37,6 +37,7 @@ from src.agent.a2ui import (
     dry_run_note,
     dry_run_result_event,
     edit_question_surface,
+    existing_check_surface,
     level_card_surface,
     message_card_surface,
     notice_card_surface,
@@ -59,6 +60,11 @@ from src.agent.confirm_card import (
     rule_fix_note,
 )
 from src.agent.dry_run_view import DryRun, read_dry_run
+from src.agent.existing_check import (
+    card_for_separate_check,
+    existing_check_view,
+    find_existing_check,
+)
 from src.agent.problem_view import ToolError, problem_view
 from src.agent.recovery import recover_with_fallback
 from src.agent.reply_view import lacks_alternatives, notice_view
@@ -559,6 +565,20 @@ async def stream_chat(
         yield _emit_event({"type": "done", "message": SAVE_REQUEST_REPLY})
         return
 
+    # "Create a separate check" on the card that found a saved check like
+    # the draft: the draft's save card, as the draft would have had it, built
+    # by code from that reply. The reply is the draft again, so later turns
+    # read it as before.
+    separate = await card_for_separate_check(
+        messages, scope, user_sub=user_sub, backstage_token=backstage_token,
+    )
+    if separate:
+        separate_card, draft = separate
+        yield _emit_event(separate_card)
+        yield _emit_event(_save_card_ui(separate_card, scope, reply_words(draft)))
+        yield _emit_event({"type": "done", "message": draft})
+        return
+
     # Stamp the server clock onto the latest user turn ONCE and share it with
     # both the normal streaming path and the recovery fallback, so they anchor
     # on the same "now" (see _stamp_current_time).
@@ -818,6 +838,35 @@ async def stream_chat(
                     )
                     if fixed:
                         message, confirmation, card = rewritten, fixed, None
+            # A drafted new check: first a saved check like it, read as the
+            # user. When there is one, its card recommends editing that check
+            # and says why, in place of the save card, and the user can still
+            # create a separate check from it. Not for the welcome's practice
+            # example, a test of the draft or a rule with problems.
+            existing = None
+            if (
+                confirmation
+                and confirmation.get("kind") == "create"
+                and confirmation["valid"]
+                and edit_phase is None
+                and not _is_example(messages, scope)
+            ):
+                yield _emit_event({
+                    "type": "tool_call",
+                    "tool": "list_checks",
+                    "activeForm": _active_form("list_checks"),
+                })
+                existing = await find_existing_check(
+                    confirmation, messages, backstage_token=backstage_token,
+                )
+            if existing:
+                yield _emit_event({
+                    "type": "a2ui",
+                    "messages": [existing_check_surface(
+                        existing_check_view(existing, confirmation, scope or {}),
+                    )],
+                })
+                confirmation = None
             if confirmation:
                 note = reply_words(message)
                 example = _is_example(messages, scope)
@@ -856,10 +905,14 @@ async def stream_chat(
             tested = dry_runs[-1] if dry_runs and not confirmation else None
             failed = tool_errors[-1] if tool_errors and not tested and not confirmation else None
             # The save card of an earlier reply, sent after a test, is this
-            # reply's only card: another would replace it in the drawer.
+            # reply's only card: another would replace it in the drawer. So is
+            # the card of a saved check like the draft.
             resent = bool(tested_reply and confirmation)
-            if (scope or {}).get("case_type") == "check_authoring" and not resent and (
-                tested or failed or not RULE_FENCE_RE.search(message)
+            if (
+                (scope or {}).get("case_type") == "check_authoring"
+                and not resent
+                and not existing
+                and (tested or failed or not RULE_FENCE_RE.search(message))
             ):
                 notice = None if tested or failed else notice_view(message, scope or {})
                 if tested:
