@@ -9,7 +9,13 @@ import pytest
 from langchain_core.messages import ToolMessage
 
 from src.agent import confirm_card, orchestrator, pending_actions
-from src.agent.confirm_card import build_confirmation, is_saved_rule
+from src.agent.confirm_card import (
+    build_confirmation,
+    check_to_test,
+    example_draft,
+    is_saved_rule,
+    with_example_description,
+)
 from src.agent.pending_actions import consume
 from src.agent.stream_events import emit
 from src.clients import mcp as mcp_module
@@ -655,3 +661,118 @@ def test_is_saved_rule_compares_the_reply_rule_with_the_saved_one():
     assert is_saved_rule(same, saved)
     assert not is_saved_rule(other, saved)
     assert not is_saved_rule(same, {})  # nothing saved yet
+
+
+_EXAMPLE_REPLY = (
+    "Name: Default branch must be protected\n\n"
+    "Description: Fails if the component's evaluated branch is not protected\n\n"
+    "Fact Retriever: githubRepositoryFactRetriever\n\n```json\n"
+    '{"all":[{"fact":"githubBranchProtected","operator":"equal","value":true}]}\n```'
+)
+
+
+def test_the_example_gets_its_own_description_words():
+    fixed = with_example_description(_EXAMPLE_REPLY)
+
+    assert "Description: Fails if the default branch is not protected\n" in fixed
+    assert "evaluated branch" not in fixed
+    assert fixed.count("Name: Default branch must be protected") == 1
+    assert fixed.endswith("```")
+
+
+def test_another_rule_keeps_its_description():
+    other = _EXAMPLE_REPLY.replace("githubBranchProtected", "githubIsArchived")
+
+    assert with_example_description(other) == other
+    assert with_example_description(_NEW_REPLY) == _NEW_REPLY
+    assert with_example_description("Which branch do you mean?") == "Which branch do you mean?"
+
+
+async def test_the_example_card_and_its_token_carry_the_fixed_description(_backstage):
+    card = await _card(with_example_description(_EXAMPLE_REPLY), _NEW_SCOPE)
+
+    assert card["description"] == "Fails if the default branch is not protected"
+    assert consume(card["token"], "user-a")["check"]["description"] == card["description"]
+
+
+async def test_save_it_after_the_example_keeps_its_fixed_description(_backstage):
+    history = [
+        {"role": "user", "content": "Try an example: the default branch must be protected"},
+        {"role": "assistant", "content": _EXAMPLE_REPLY},
+        {"role": "user", "content": "save it"},
+    ]
+
+    practice = await card_for_save_request(
+        history, _NEW_SCOPE, user_sub="user-a", backstage_token="t", practice=True,
+    )
+    other = await card_for_save_request(history, _NEW_SCOPE, user_sub="user-a", backstage_token="t")
+
+    assert practice["description"] == "Fails if the default branch is not protected"
+    assert consume(practice["token"], "user-a")["check"]["description"] == practice["description"]
+    assert practice["test_skipped"] is True
+    # Not the example: the reply's own words stay.
+    assert "evaluated branch" in other["description"]
+
+
+_BRANCH_SCOPE = {
+    "case_type": "check_authoring",
+    "available_fact_retrievers": [
+        {"id": "githubCodeScanningFactRetriever", "facts": [{"name": "githubOpenAlerts"}]},
+        {"id": "githubRepositoryFactRetriever", "facts": [{"name": "githubBranchProtected"}]},
+    ],
+}
+
+
+async def test_the_example_drafted_by_code_is_a_valid_new_check(_backstage):
+    card = await _card(example_draft(_BRANCH_SCOPE), _BRANCH_SCOPE)
+
+    assert card["kind"] == "create" and card["valid"] is True
+    assert card["check_name"] == "Default branch must be protected"
+    assert card["description"] == "Fails if the default branch is not protected"
+    # The retriever that has the example's fact, not the first one.
+    assert card["fact_ids"] == ["githubRepositoryFactRetriever"]
+    assert (card["category"], card["tier"]) == ("Security", "Bronze")
+    assert json.loads(card["new_rule"]) == {
+        "all": [{"fact": "githubBranchProtected", "operator": "equal", "value": True}],
+    }
+
+
+def test_no_example_draft_without_its_fact():
+    assert example_draft(_NEW_SCOPE) is None
+    assert example_draft({"case_type": "check_authoring"}) is None
+
+
+_EDIT_TEST_SCOPE = {
+    "case_type": "check_authoring",
+    "check_id": "c1",
+    "check_name": "Repo not archived",
+    "check_description": "Fails if the repo is archived",
+    "selected_fact_ids": ["githubRepositoryFactRetriever"],
+    "current_rule": json.dumps({"conditions": _ARCHIVED}),
+}
+
+
+def test_the_check_to_test_is_the_unsaved_rule_or_else_the_saved_one():
+    private = {"all": [{"fact": "githubVisibility", "operator": "equal", "value": "private"}]}
+    edited = "The edited rule:\n```json\n" + json.dumps(private) + "\n```"
+
+    assert check_to_test(None, _EDIT_TEST_SCOPE) == {
+        "name": "Repo not archived",
+        "description": "Fails if the repo is archived",
+        "factIds": ["githubRepositoryFactRetriever"],
+        "rule": {"conditions": json.dumps(_ARCHIVED, separators=(",", ":"))},
+    }
+    # An edit that isn't saved yet: the saved check with the edited rule.
+    assert check_to_test(edited, _EDIT_TEST_SCOPE)["rule"] == {
+        "conditions": json.dumps(private, separators=(",", ":")),
+    }
+    # A new check's draft: its own fields.
+    drafted = check_to_test(_NEW_REPLY, _NEW_SCOPE)
+    assert (drafted["name"], drafted["factIds"]) == (
+        "Repo not archived", ["githubRepositoryFactRetriever"],
+    )
+    # Nothing that can be read: the model runs the test.
+    assert check_to_test(None, _NEW_SCOPE) is None
+    no_retriever = {k: v for k, v in _EDIT_TEST_SCOPE.items() if k != "selected_fact_ids"}
+    assert check_to_test(edited, no_retriever) is None
+

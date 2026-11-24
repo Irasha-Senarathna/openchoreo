@@ -127,6 +127,20 @@ def test_which_value_reply():
         Pick("Must be private", "It must be private"),
         Pick("Must not be public", "It must not be public"),
     ]
+    assert view.chips_label == "Pick one"
+
+
+def test_which_value_with_one_value_has_no_pick_one():
+    """2026-11-24, mentor: "Pick one" only above two or more options."""
+    reply = (
+        "Did you mean it must be `private`, or something else? "
+        "`githubVisibility` can be `public`, `private` or `internal`."
+    )
+
+    view = notice_view(reply, _SCOPE)
+
+    assert view.chips == [Pick("Must be private", "It must be private")]
+    assert view.chips_label is None
 
 
 @pytest.mark.parametrize("reply", [
@@ -151,3 +165,42 @@ def test_a_no_fact_reply_with_nothing_to_pick_lacks_alternatives():
     assert not lacks_alternatives(_README, _SCOPE)  # names facts and other options
     assert not lacks_alternatives("Here is your check.", _SCOPE)
     assert not lacks_alternatives(bare, {"case_type": "check_authoring"})  # no facts at all
+
+
+# The reply the model gave twice on 2026-11-22: real facts, no backticks.
+_NO_BACKTICKS = (
+    "No available fact measures whether a repository has a README, so I can't build this "
+    "check yet. Checks you could write instead: githubHasCodeowners (the repo must have a "
+    "CODEOWNERS file), githubHasSecurityPolicy (the repo must have a SECURITY.md file), "
+    "githubVisibility (the repo must be private). Would you like one of these, or something else?"
+)
+
+
+def test_facts_written_without_backticks_are_still_read():
+    view = notice_view(_NO_BACKTICKS, _SCOPE)
+
+    assert view.ideas == [
+        "The repo must have a CODEOWNERS file",
+        "The repo must have a SECURITY.md file",
+        "The repo must be private",
+    ]
+    assert not lacks_alternatives(_NO_BACKTICKS, _SCOPE)
+
+
+def test_a_fact_that_does_not_exist_is_dropped_with_or_without_backticks():
+    reply = _NO_BACKTICKS.replace("githubHasCodeowners", "githubHasReadme").replace(
+        "githubHasSecurityPolicy", "`githubHasLicense`",
+    ).replace("githubVisibility", "githubIsPublic")
+
+    assert notice_view(reply, _SCOPE).ideas == []
+    assert lacks_alternatives(reply, _SCOPE)
+
+
+def test_words_before_a_bracket_are_not_taken_for_facts():
+    reply = (
+        "No available fact measures whether a README file exists, so I can't build this check "
+        "yet. Do you mean a different condition (for example: must have a README)?"
+    )
+
+    assert notice_view(reply, _SCOPE).ideas == []
+

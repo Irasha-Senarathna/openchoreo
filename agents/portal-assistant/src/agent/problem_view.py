@@ -72,3 +72,13 @@ def problem_view(error: ToolError) -> NoticeView:
         summary=summary,
         note="Or say what to do next in the chat.",
     )
+
+
+def failed_test_note(error: ToolError) -> str | None:
+    """The save card's note when the test of a draft failed, in the notice's
+    words ("Couldn't test the check: … isn't in the catalog."). None for the
+    failure of any other tool."""
+    if error.tool != "dry_run_check":
+        return None
+    view = problem_view(error)
+    return f"{view.title}: {view.summary}"

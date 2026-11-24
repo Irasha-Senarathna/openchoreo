@@ -2,13 +2,18 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Tests for reading the parts of an edit reply."""
+import json
+
 import pytest
 
 from src.agent.check_reply import (
+    RULE_FENCE_RE,
     parse_suggestions,
     reply_words,
     strip_step_labels,
+    without_failed_test_lines,
     without_test_summary,
+    without_unrequested_guard,
 )
 
 _OLD = "Fails if the repository has not had a push in the last 30 days"
@@ -148,3 +153,67 @@ def test_without_test_summary_drops_the_tested_on_block():
     assert without_test_summary(text) == "I used the visibility fact."
     assert without_test_summary(text.split("\n\n")[0]) is None
     assert without_test_summary(None) is None
+
+
+def test_without_failed_test_lines_drops_the_models_error_lines():
+    text = (
+        "Tested on `component:default/no-such-service`\n"
+        "Dry-run error: InputError: No entity component:default/no-such-service in the catalog.\n"
+        "**Dry-run result:** Error — not found\n\n"
+        "I used the visibility fact."
+    )
+
+    assert without_failed_test_lines(text) == "I used the visibility fact."
+    assert without_failed_test_lines("Dry-run error: No entity x in the catalog.") is None
+    assert without_failed_test_lines(None) is None
+
+
+_GUARDED = (
+    "Name: Recent push\n\nRule (json-rules-engine conditions)\n```json\n"
+    '{"conditions": {"all": [{"fact": "githubRepositoryResolved", "operator": "equal", '
+    '"value": true}, {"fact": "githubDaysSinceLastPush", "operator": "lessThanInclusive", '
+    '"value": 30}]}}\n```\n\nSuggested Category: Reliability'
+)
+
+
+def test_the_repository_resolved_guard_is_taken_out_of_a_new_checks_rule():
+    fixed = without_unrequested_guard(_GUARDED, ["Repos must have a push in the last 30 days"])
+
+    assert "githubRepositoryResolved" not in fixed
+    assert '"githubDaysSinceLastPush"' in fixed
+    assert fixed.startswith("Name: Recent push") and fixed.endswith("Suggested Category: Reliability")
+    # Still one rule block that reads as before.
+    assert json.loads(RULE_FENCE_RE.search(fixed).group(1)) == {
+        "conditions": {"all": [
+            {"fact": "githubDaysSinceLastPush", "operator": "lessThanInclusive", "value": 30},
+        ]},
+    }
+
+
+def test_an_unwrapped_rule_is_fixed_too():
+    bare = _GUARDED.replace('{"conditions": ', "", 1).replace("}}\n```", "}\n```")
+
+    fixed = without_unrequested_guard(bare, ["push in the last 30 days"])
+
+    assert "githubRepositoryResolved" not in fixed
+    assert json.loads(RULE_FENCE_RE.search(fixed).group(1))["all"][0]["fact"] == "githubDaysSinceLastPush"
+
+
+@pytest.mark.parametrize("requests", [
+    ["Repos must be resolved and pushed in the last 30 days"],
+    ["Check githubRepositoryResolved too"],
+])
+def test_the_guard_stays_when_the_user_asked_for_it(requests):
+    assert without_unrequested_guard(_GUARDED, requests) == _GUARDED
+
+
+def test_other_rules_are_left_as_they_are():
+    only_guard = _GUARDED.replace(
+        ', {"fact": "githubDaysSinceLastPush", "operator": "lessThanInclusive", "value": 30}', "",
+    )
+    other_value = _GUARDED.replace('"value": true}, {"fact": "githubDays', '"value": false}, {"fact": "githubDays')
+    any_rule = _GUARDED.replace('"all"', '"any"')
+
+    for message in (only_guard, other_value, any_rule, "No rule here", "```json\nnot json\n```"):
+        assert without_unrequested_guard(message, ["a request"]) == message
+

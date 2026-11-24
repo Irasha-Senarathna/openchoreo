@@ -4,7 +4,7 @@
 """Tests for reading a failed check tool for the problem card."""
 import pytest
 
-from src.agent.problem_view import ToolError, problem_view
+from src.agent.problem_view import ToolError, failed_test_note, problem_view
 
 
 @pytest.mark.parametrize(("error", "title", "summary"), [
@@ -30,3 +30,15 @@ def test_a_failed_tool_reads_in_plain_words(error, title, summary):
     view = problem_view(error)
 
     assert (view.tone, view.title, view.summary) == ("warn", title, summary)
+
+
+def test_a_failed_test_reads_as_the_save_cards_note():
+    error = ToolError("dry_run_check", "Error: No entity component:default/no-such-service in the catalog.")
+
+    assert failed_test_note(error) == (
+        "Couldn't test the check: no-such-service isn't in the catalog. Check the component's name."
+    )
+
+
+def test_only_a_failed_test_is_the_save_cards_note():
+    assert failed_test_note(ToolError("validate_check", "Error: Request failed with status 503")) is None

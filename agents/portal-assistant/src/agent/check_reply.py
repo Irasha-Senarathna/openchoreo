@@ -9,6 +9,7 @@ The model writes the rule as a fenced JSON block, followed for an edit by a
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from typing import Any
@@ -54,6 +55,9 @@ _TEST_SUMMARY_RE = re.compile(
     r"^[ \t]*\**Tested on\**[^\n]*(?:\n[ \t]*[-*•][^\n]*)*\n?", re.IGNORECASE | re.MULTILINE,
 )
 
+# A line the model writes about a test that failed, e.g. "Dry-run error: …".
+_DRY_RUN_LINE_RE = re.compile(r"^[ \t]*\**Dry-?run\b[^\n]*\n?", re.IGNORECASE | re.MULTILINE)
+
 
 def unwrap(node: Any) -> Any:
     """The conditions of ``{"conditions": ...}``; anything else as is."""
@@ -80,10 +84,60 @@ def reply_words(message: str) -> str | None:
     return text or None
 
 
+# A guard the model sometimes adds to a new check's rule, which nobody asked for.
+_RESOLVED_FACT = "githubRepositoryResolved"
+
+
+def _is_resolved_guard(condition: Any) -> bool:
+    return (
+        isinstance(condition, dict)
+        and condition.get("fact") == _RESOLVED_FACT
+        and condition.get("operator") == "equal"
+        and condition.get("value") is True
+    )
+
+
+def without_unrequested_guard(message: str, requests: list[str]) -> str:
+    """The reply with the repository-resolved guard taken out of its rule.
+
+    Only a ``githubRepositoryResolved = true`` condition inside a top-level
+    ``all`` with other conditions, and only when none of the user's
+    ``requests`` mention "resolved". Any other reply or rule is returned as it
+    is, and so is a rule that would be left empty.
+    """
+    if any("resolved" in request.lower() for request in requests):
+        return message
+    fence = RULE_FENCE_RE.search(message)
+    if not fence:
+        return message
+    try:
+        rule = json.loads(fence.group(1))
+    except ValueError:
+        return message
+    wrapped = isinstance(rule, dict) and set(rule) == {"conditions"}
+    conditions = rule["conditions"] if wrapped else rule
+    if not isinstance(conditions, dict) or not isinstance(conditions.get("all"), list):
+        return message
+    kept = [c for c in conditions["all"] if not _is_resolved_guard(c)]
+    if not kept or len(kept) == len(conditions["all"]):
+        return message
+    conditions = {**conditions, "all": kept}
+    text = json.dumps({"conditions": conditions} if wrapped else conditions, indent=2)
+    return message[: fence.start(1)] + text + "\n" + message[fence.end(1):]
+
+
 def without_test_summary(text: str | None) -> str | None:
     """``text`` without the model's "Tested on" summary, for a card that says
     the result in the test card's words instead. None when nothing is left."""
     return _TEST_SUMMARY_RE.sub("", text or "").strip() or None
+
+
+def without_failed_test_lines(text: str | None) -> str | None:
+    """``text`` without the model's "Tested on" summary and its "Dry-run error:"
+    / "Dry-run result:" lines, for a card that says the test failed in the
+    tool's own words. None when nothing is left."""
+    text = _DRY_RUN_LINE_RE.sub("", _TEST_SUMMARY_RE.sub("", text or ""))
+    return re.sub(r"\n{3,}", "\n\n", text).strip() or None
 
 
 def parse_suggestions(tail: str) -> dict[str, tuple[str | None, str]]:

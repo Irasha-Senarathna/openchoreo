@@ -272,8 +272,8 @@ class ChatScope(BaseModel):
     current_rule: str | None = Field(
         default=None, alias="currentRule", max_length=8000,
     )
-    # Set by the drawer when a check authoring chat opens: the reply is the
-    # assistant's welcome, not an answer to the message (see stream_chat).
+    # Set by the drawer on the level's message in a new check authoring chat:
+    # the reply is the welcome for that level (see stream_chat).
     welcome: bool | None = None
     # How much the user knows about checks, picked in the check authoring
     # welcome: the prompt suits each reply to it.

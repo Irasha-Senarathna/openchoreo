@@ -544,6 +544,10 @@ Go straight to Step 2 only when your previous message in this chat was a Step 1 
 
 {% endif -%}
 
+### Only what the user asked for
+
+A rule has only the conditions the user asked for. Don't add a condition of your own, even a valid or sensible one: no guard (such as checking that the repository could be read first) and no related check (such as branch protection on a check about deletions). If another condition would help, leave it out: the user can ask for it.
+
 ### Validate every rule
 
 Before any reply that shows a rule — a new check, or Step 2 of an edit — call `validate_check` with `factIds` = the check's retriever id(s){% if scope.selected_fact_ids %} (`{{ scope.selected_fact_ids | join('`, `') }}` unless you chose another one){% endif %} and `rule.conditions` = the conditions object as a JSON **string** (not wrapped in another `{"conditions": ...}`). It runs the same validator the check editor and the Save button use, and saves nothing.

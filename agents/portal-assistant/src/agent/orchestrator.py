@@ -20,6 +20,7 @@ LLM tries.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import uuid
@@ -29,6 +30,7 @@ from typing import Any
 from langchain.agents.structured_output import StructuredOutputValidationError
 from langchain_core.runnables import Runnable
 
+from common.auth.bearer import BearerTokenAuth
 from src.agent.a2ui import (
     ask_card_surface,
     change_card_surface,
@@ -38,7 +40,6 @@ from src.agent.a2ui import (
     dry_run_result_event,
     edit_question_surface,
     existing_check_surface,
-    level_card_surface,
     message_card_surface,
     notice_card_surface,
     reply_card_surface,
@@ -50,14 +51,20 @@ from src.agent.check_reply import (
     RULE_FENCE_RE,
     reply_words,
     strip_step_labels,
+    without_failed_test_lines,
     without_test_summary,
+    without_unrequested_guard,
 )
 from src.agent.confirm_card import (
     SAVE_REQUEST_REPLY,
     build_confirmation,
     card_for_save_request,
+    check_to_test,
+    example_draft,
+    is_save_request,
     is_saved_rule,
     rule_fix_note,
+    with_example_description,
 )
 from src.agent.dry_run_view import DryRun, read_dry_run
 from src.agent.existing_check import (
@@ -65,13 +72,14 @@ from src.agent.existing_check import (
     existing_check_view,
     find_existing_check,
 )
-from src.agent.problem_view import ToolError, problem_view
+from src.agent.problem_view import ToolError, failed_test_note, problem_view
 from src.agent.recovery import recover_with_fallback
 from src.agent.reply_view import lacks_alternatives, notice_view
 from src.agent.rule_view import change_view, numbered_choices, understood
 from src.agent.stream_events import ConfirmationRequiredEvent
 from src.agent.stream_events import emit as _emit_event
 from src.agent.stream_parser import ChatResponseParser
+from src.clients.mcp import BackstageToolError, backstage_tools_as_user, call_backstage_tool
 from src.config import settings
 from src.logging_config import request_id_context
 from src.models import RESPONSE_NAMES, get_current_utc
@@ -168,6 +176,9 @@ _TEST_REQUEST_RE = re.compile(
     r"[`'\"]?[\w.:/-]+[`'\"]?(?:\s+component)?(?:\s+please)?[\s.!?]*",
     re.IGNORECASE,
 )
+# What the test picker sends (testOn in AssistantChatDrawer.tsx): a full
+# entity ref, so code runs the test without the model reading it.
+_PICKED_TEST_RE = re.compile(r"Test it on ([a-z]+:[\w.-]+/[\w.-]+)")
 _TEST_NOTE = (
     "[Automatic note — not written by the user] This message only asks for a test. Run "
     "dry_run_check on that component with the rule from your last reply that has one (the "
@@ -204,6 +215,10 @@ _ALTERNATIVES_NOTE = (
     "they want one of these or something else. Use only facts from the available facts."
 )
 
+# How many times the model is asked for them: a rewrite can come back with a
+# fact that doesn't exist or in a form that can't be read (1 run in 5).
+_ALTERNATIVES_TRIES = 2
+
 # The welcome of a check authoring chat, asked for when it opens.
 _WELCOME_NOTE = (
     "[Automatic note — not written by the user] The user just opened the check "
@@ -219,18 +234,9 @@ _EDIT_WELCOME_CHOICES = [
     "How can I improve this?",
 ]
 
-# How the welcome suits the experience the user picked (scope.experience):
-# each level gets its own card, not the same one in other words.
+# The model's welcome for the experience the user picked (scope.experience).
+# A beginner's is fixed words, sent by code (_BEGINNER_WELCOME).
 _WELCOME_LEVELS = {
-    "beginner": (
-        "The user is new to checks. Title it like \"Let's write your first check\". In "
-        "`summary`, say in plain words what a check is, with one example from the "
-        "\"Available facts\", and that you will go one step at a time. Add one section "
-        "\"How it works\" with four lines: Describe it (in your own words), I draft the "
-        "rule (you see it before anything is saved), Test it (on a component), Save it (as "
-        "a draft, or publish it). End `summary` with exactly: \"Need any clarification, or "
-        "tell me what you'd like your check to make sure of?\" — don't ask which area."
-    ),
     "experienced": (
         "The user is familiar with checks and asked for the available facts. `title` "
         "exactly \"Checks you can write\". `summary` exactly: \"Here are some checks from "
@@ -251,10 +257,51 @@ _NEW_WELCOME_CHOICES = {
     "beginner": ["Try an example: the default branch must be protected"],
 }
 
+# A beginner's welcome in a new check chat: the same words every time, so
+# code sends it at once, with no model call. The question ends `summary`, so
+# the card shows it after "How it works".
+_BEGINNER_WELCOME = {
+    "title": "Let's write your first check",
+    "summary": (
+        "A check is a rule every service has to pass. For example: the default branch must be "
+        "protected. We'll go one step at a time. Need any clarification, or tell me what you'd "
+        "like your check to make sure of?"
+    ),
+    "sections": [{"label": "How it works", "lines": [
+        {"label": "Describe it", "value": "In your own words"},
+        {"label": "I draft the rule", "value": "You see it before anything is saved"},
+        {"label": "Test it", "value": "On one of your components"},
+        {"label": "Save it", "value": "As a draft, or publish it"},
+    ]}],
+}
 
-def _is_example(messages: list[dict[str, str]], scope: dict[str, Any] | None) -> bool:
+
+def _beginner_welcome(scope: dict[str, Any] | None) -> bool:
+    """Whether this turn is a beginner's welcome in a new check chat."""
+    scope = scope or {}
+    return bool(
+        scope.get("welcome")
+        and scope.get("case_type") == "check_authoring"
+        and scope.get("experience") == "beginner"
+        and not scope.get("check_id")
+    )
+
+
+def _card_text(card: dict[str, Any]) -> str:
+    """A fixed card's words as the reply's text, for the chat history."""
+    parts = [card["title"], card["summary"]]
+    for section in card.get("sections", []):
+        lines = "\n".join(f"- {line['label']}: {line['value']}" for line in section["lines"])
+        parts.append(f"{section['label']}:\n{lines}")
+    return "\n\n".join(parts)
+
+
+def _is_example(
+    messages: list[dict[str, str]], scope: dict[str, Any] | None, *, past_save: bool = False,
+) -> bool:
     """Whether the rule in this beginner's chat is the welcome's example:
     their latest request, a test request aside, is the example's words.
+    ``past_save``: a request to save is aside too, for the card of "save it".
     Its save card is practice: a test, then what to do next, no save."""
     scope = scope or {}
     if scope.get("experience") != "beginner" or scope.get("check_id"):
@@ -263,28 +310,22 @@ def _is_example(messages: list[dict[str, str]], scope: dict[str, Any] | None) ->
         if message.get("role") != "user":
             continue
         text = (message.get("content") or "").strip()
-        if not _TEST_REQUEST_RE.fullmatch(text):
+        if not _TEST_REQUEST_RE.fullmatch(text) and not (past_save and is_save_request(text)):
             return text == _NEW_WELCOME_CHOICES["beginner"][0]
     return False
 
 
-# A check authoring chat opened before the user said how much they know:
-# the opening asks how they want to work, in the model's own words.
-_LEVELS_NOTE = (
-    "[Automatic note — not written by the user] The user just opened the check "
-    "assistant{editing} and hasn't said yet how much they know about checks. Write a "
-    "short, friendly opening in `card`, and the same words in `message`, in your own "
-    "words but the way a teammate would say it (see \"How to write\"). `title`: 3-6 "
-    "words (not \"How would you like to work?\"). `summary` exactly: \"Checks help "
-    "every team follow your security standards. Tell me what you'd like to make sure "
-    "of, and I'll write the check and test it with you. How would you like to "
-    "start?\" Then one section labelled \"Ways to work\" with exactly "
-    "two lines, `label` exactly \"New to checks\" and \"I'm familiar with checks\", each "
-    "`value` one short, friendly sentence (under 12 words) in the user's voice, saying "
-    "what they want from you that way (e.g. \"Walk me through it, with examples\", "
-    "\"Show me the facts; I'll describe or write the rule\"). Offer nothing beyond these "
-    "two ways. No choices, no rule block, no fact names."
-)
+def _example_draft(
+    messages: list[dict[str, str]], scope: dict[str, Any] | None,
+) -> str | None:
+    """The practice example drafted by code when the latest message is the
+    example's own words in a beginner's new check chat, or None."""
+    latest = messages[-1] if messages and messages[-1].get("role") == "user" else {}
+    if (latest.get("content") or "").strip() != _NEW_WELCOME_CHOICES["beginner"][0]:
+        return None
+    if not _is_example(messages, scope):
+        return None
+    return example_draft(scope or {})
 
 
 def _welcome_choices(scope: dict[str, Any]) -> list[str]:
@@ -296,13 +337,9 @@ def _welcome_choices(scope: dict[str, Any]) -> list[str]:
 
 
 def _welcome_note(scope: dict[str, Any]) -> str:
-    """What the model is asked for when a check authoring chat opens."""
-    experience = scope.get("experience") or ""
-    if not experience:
-        return _LEVELS_NOTE.format(
-            editing=" to change this check" if scope.get("check_id") else "",
-            about=", starting from this check" if scope.get("check_id") else "",
-        )
+    """What the model is asked for when the user picked a level
+    (scope.experience); the opening before it is the drawer's own."""
+    experience = scope["experience"]
     level = _WELCOME_LEVELS[experience]
     if scope.get("check_id"):
         return _WELCOME_NOTE.format(
@@ -315,12 +352,8 @@ def _welcome_note(scope: dict[str, Any]) -> str:
         editing="",
         about="",
         level=level,
-        first_steps=(
-            "Leave `choices` empty: the portal adds the options."
-            if experience in _NEW_WELCOME_CHOICES
-            # The user answers in the message box: a check, or an area.
-            else "Leave `choices` empty."
-        ),
+        # The user answers in the message box: a check, or an area.
+        first_steps="Leave `choices` empty.",
     )
 
 
@@ -508,6 +541,86 @@ def _edit_phase(messages: list[dict[str, str]], scope: dict[str, Any] | None) ->
     return "propose"
 
 
+def _picked_test(
+    messages: list[dict[str, str]], scope: dict[str, Any] | None,
+) -> tuple[str, dict[str, Any], str | None] | None:
+    """What the test picker's "Test it on <ref>" tests, or None (the model
+    then reads the message): the entity ref, dry_run_check's ``check``, and
+    the drafted check or edit it tests when that isn't saved yet."""
+    latest = messages[-1] if messages and messages[-1].get("role") == "user" else {}
+    picked = _PICKED_TEST_RE.fullmatch((latest.get("content") or "").strip())
+    if not picked:
+        return None
+    reply = _unsaved_rule_reply(messages, scope)
+    if reply is None and not _edits_saved_rule(scope):
+        return None
+    check = check_to_test(reply, scope or {})
+    return (picked[1], check, reply) if check else None
+
+
+async def _run_picked_test(
+    entity_ref: str,
+    check: dict[str, Any],
+    reply: str | None,
+    messages: list[dict[str, str]],
+    scope: dict[str, Any] | None,
+    *,
+    user_sub: str,
+    backstage_token: str,
+) -> AsyncIterator[str]:
+    """The test picker's test, run by code with no model call: the same
+    events and cards as a test the model runs, and the result's words as
+    the reply. A draft or edit that isn't saved yet (``reply``) ends in its
+    save card again, as after the model's test."""
+    scope = scope or {}
+    args = {"entityRef": entity_ref, "check": check}
+    yield _emit_event({
+        "type": "tool_call",
+        "tool": "dry_run_check",
+        "activeForm": _active_form("dry_run_check"),
+        "args": json.dumps(args),
+    })
+    run: DryRun | None = None
+    try:
+        tools = await backstage_tools_as_user(BearerTokenAuth(backstage_token))
+        output = await call_backstage_tool(tools, "dry_run_check", args)
+        run = read_dry_run(args, output)
+        error = ToolError("dry_run_check", json.dumps(output))
+    except BackstageToolError as exc:
+        error = ToolError("dry_run_check", str(exc))
+    except Exception as exc:  # noqa: BLE001 — the problem card says so
+        logger.warning("Test run by code failed: %s", exc)
+        error = ToolError("dry_run_check", "The check service is unavailable.")
+    if run is None:
+        view = problem_view(error)
+        yield _emit_event({"type": "a2ui", "messages": [notice_card_surface(view)]})
+        yield _emit_event({"type": "done", "message": f"{view.title}: {view.summary}"})
+        return
+
+    result = dry_run_result_event(run, scope)
+    yield _emit_event(result)
+    example = _is_example(messages, scope)
+    confirmation = None if reply is None else await build_confirmation(
+        with_example_description(reply) if example else reply,
+        scope, user_sub=user_sub, backstage_token=backstage_token,
+    )
+    if confirmation:
+        confirmation = {**confirmation, "tested": True}
+        if example:
+            confirmation["example"] = True
+        yield _emit_event(confirmation)
+        yield _emit_event(_save_card_ui(
+            confirmation, scope, dry_run_note(run, scope, example=example), run,
+        ))
+    else:
+        yield _emit_event({"type": "a2ui", "messages": [dry_run_card_surface(run, scope)]})
+    yield _emit_event({"type": "done", "message": _card_text({
+        "title": f"Tested on {entity_ref}",
+        "summary": result["summary"],
+        "sections": result["sections"],
+    })})
+
+
 def _save_card_ui(
     confirmation: dict[str, Any],
     scope: dict[str, Any] | None,
@@ -558,6 +671,7 @@ async def stream_chat(
     # card again, built by code from that reply — no model call needed.
     save_card = await card_for_save_request(
         messages, scope, user_sub=user_sub, backstage_token=backstage_token,
+        practice=_is_example(messages, scope, past_save=True),
     )
     if save_card:
         yield _emit_event(save_card)
@@ -579,6 +693,44 @@ async def stream_chat(
         yield _emit_event({"type": "done", "message": draft})
         return
 
+    # A beginner's welcome: fixed words, so the card at once, no model call.
+    if _beginner_welcome(scope):
+        logger.info("Beginner welcome sent by code (no model call)")
+        yield _emit_event({"type": "a2ui", "messages": [reply_card_surface(
+            _BEGINNER_WELCOME, None, _NEW_WELCOME_CHOICES["beginner"],
+        )]})
+        yield _emit_event({"type": "done", "message": _card_text(_BEGINNER_WELCOME)})
+        return
+
+    # The beginner's practice example: the same check every time, so code
+    # drafts it, with no model call. Without its fact, or when its card
+    # can't be built, the model drafts it as before.
+    example_reply = _example_draft(messages, scope)
+    if example_reply:
+        confirmation = await build_confirmation(
+            example_reply, scope, user_sub=user_sub, backstage_token=backstage_token,
+        )
+        if confirmation and confirmation["valid"]:
+            logger.info("Practice example drafted by code (no model call)")
+            confirmation = {**confirmation, "example": True}
+            yield _emit_event(confirmation)
+            yield _emit_event(_save_card_ui(confirmation, scope, reply_words(example_reply)))
+            yield _emit_event({"type": "done", "message": example_reply})
+            return
+        logger.warning("The practice example's card couldn't be built; the model drafts it")
+
+    # "Test it on <ref>" from the test picker: the rule and the component are
+    # known, so code runs the test, with no model call. A test asked in other
+    # words goes to the model as before.
+    picked = _picked_test(messages, scope) if backstage_token and user_sub else None
+    if picked:
+        logger.info("Test run by code (no model call)")
+        async for event in _run_picked_test(
+            *picked, messages, scope, user_sub=user_sub, backstage_token=backstage_token or "",
+        ):
+            yield event
+        return
+
     # Stamp the server clock onto the latest user turn ONCE and share it with
     # both the normal streaming path and the recovery fallback, so they anchor
     # on the same "now" (see _stamp_current_time).
@@ -596,14 +748,20 @@ async def stream_chat(
         stamped_messages = _add_note(
             stamped_messages, _EXPLAIN_NOTE if explains else _DISCUSS_NOTE,
         )
-    # A check authoring chat just opened: the model writes its welcome, from
-    # the scope alone, with no tools and nothing to save.
-    if (scope or {}).get("welcome") and (scope or {}).get("case_type") == "check_authoring":
+    # The user picked a level in a new check authoring chat: the model writes
+    # the welcome for it, from the scope alone, with no tools and nothing to
+    # save. Without a level the flag is ignored (the opening is the drawer's);
+    # a beginner's welcome was sent above.
+    if (
+        (scope or {}).get("welcome")
+        and (scope or {}).get("case_type") == "check_authoring"
+        and (scope or {}).get("experience") in _WELCOME_LEVELS
+    ):
         edit_phase = "welcome"
         note = _welcome_note(scope or {})
         # The level the user picked arrives as their first message.
         said = (messages[-1].get("content") or "").strip() if messages else ""
-        if said and (scope or {}).get("experience"):
+        if said:
             note += f' They said: "{said}"'
         stamped_messages = [{"role": "user", "content": note}]
 
@@ -709,6 +867,16 @@ async def stream_chat(
 
             message = parser.message
 
+            # A new check's rule has only the conditions the user asked for:
+            # the guard the model sometimes adds is taken out (the prompt says
+            # so too; this holds when it doesn't).
+            if (scope or {}).get("case_type") == "check_authoring" and not (scope or {}).get(
+                "check_id",
+            ):
+                message = without_unrequested_guard(
+                    message, [m.get("content") or "" for m in messages if m.get("role") == "user"],
+                )
+
             # An unapproved edit message must get the Step 1 question. When
             # the model wrote the edited rule instead, it gets one round to
             # write the question; DryRunStop keeps the tools off for it. The
@@ -762,7 +930,7 @@ async def stream_chat(
                     )
 
             # No fact fits, but the reply offers nothing to pick instead: the
-            # card would show only the bare question. One round to name the
+            # card would show only the bare question. Up to two rounds to name the
             # closest checks the user could write.
             if (
                 (scope or {}).get("case_type") == "check_authoring"
@@ -774,16 +942,23 @@ async def stream_chat(
                     "tool": "suggest_alternatives",
                     "activeForm": _writing_label(edit_phase, scope),
                 })
-                rewritten = await _rewrite_reply(
-                    agent, stamped_messages, message, _ALTERNATIVES_NOTE,
-                    must_contain="Checks you could write instead",
-                )
-                if rewritten and not lacks_alternatives(rewritten, scope or {}):
-                    logger.info("No-fact reply rewritten with checks to write instead")
-                    message, card = rewritten, None
+                for _ in range(_ALTERNATIVES_TRIES):
+                    rewritten = await _rewrite_reply(
+                        agent, stamped_messages, message, _ALTERNATIVES_NOTE,
+                        must_contain="Checks you could write instead",
+                    )
+                    if rewritten and not lacks_alternatives(rewritten, scope or {}):
+                        logger.info("No-fact reply rewritten with checks to write instead")
+                        message, card = rewritten, None
+                        break
+                    if rewritten:
+                        logger.warning(
+                            "No-fact rewrite has no usable alternatives: %s",
+                            _log_excerpt(rewritten),
+                        )
                 else:
                     logger.warning(
-                        "No-fact reply has no alternatives: the rewrite failed or still has none",
+                        "No-fact reply has no alternatives: the rewrites failed or still have none",
                     )
 
             # The prompt's "Step 1 — confirm the change" style headings mean
@@ -800,13 +975,18 @@ async def stream_chat(
             tested_reply = (
                 _unsaved_rule_reply(messages, scope) if edit_phase == "test" and dry_runs else None
             )
+            # The welcome's practice example has fixed Description words, so a
+            # fact's own wording ("evaluated branch") never gets into its card.
+            practice = _is_example(messages, scope)
             if edit_phase not in ("propose", "test", "discuss", "welcome"):
                 confirmation = await build_confirmation(
-                    message, scope, user_sub=user_sub, backstage_token=backstage_token,
+                    with_example_description(message) if practice else message,
+                    scope, user_sub=user_sub, backstage_token=backstage_token,
                 )
             elif tested_reply:
                 confirmation = await build_confirmation(
-                    tested_reply, scope, user_sub=user_sub, backstage_token=backstage_token,
+                    with_example_description(tested_reply) if practice else tested_reply,
+                    scope, user_sub=user_sub, backstage_token=backstage_token,
                 )
             else:
                 confirmation = None
@@ -880,6 +1060,10 @@ async def stream_chat(
                         dry_run_note(dry_runs[-1], scope or {}, example=example),
                         None if edit_phase == "test" else without_test_summary(note),
                     ]))
+                elif tool_errors and (failed_test := failed_test_note(tool_errors[-1])):
+                    # The test of this draft failed: say so from the tool's own
+                    # error, not the model's words, and not as "Tested on".
+                    note = "\n\n".join(filter(None, [failed_test, without_failed_test_lines(note)]))
                 yield _emit_event(confirmation)
                 yield _emit_event(_save_card_ui(
                     confirmation, scope, note, dry_runs[-1] if dry_runs else None,
@@ -948,10 +1132,6 @@ async def stream_chat(
                 # Any other check authoring reply without a rule: the card
                 # the model filled, or else its text in a card, so every
                 # reply looks the same.
-                if surface is None and edit_phase == "welcome" and not (scope or {}).get(
-                    "experience",
-                ):
-                    surface = level_card_surface(card)
                 if surface is None:
                     surface = reply_card_surface(
                         card, check_name,
@@ -1023,6 +1203,12 @@ async def _rewrite_reply(
         return None
     logger.info("Reply rewritten after a code check")
     return text
+
+
+def _log_excerpt(text: str, limit: int = 600) -> str:
+    """``text`` on one line, cut at ``limit`` characters, for a log line."""
+    flat = " ".join(text.split())
+    return flat if len(flat) <= limit else flat[: limit - 1] + "…"
 
 
 def _tool_text(message: Any) -> str:

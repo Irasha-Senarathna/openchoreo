@@ -62,6 +62,12 @@ _SKIP_TEST_RE = re.compile(
 SAVE_REQUEST_REPLY = "Here's the change, ready to save — pick an option on the card below."
 
 
+def is_save_request(text: str) -> bool:
+    """Whether ``text`` only asks to save, or to skip the test."""
+    text = text.strip()
+    return bool(_SAVE_REQUEST_RE.fullmatch(text) or _SKIP_TEST_RE.fullmatch(text))
+
+
 def rule_fix_note(problems: list[str]) -> str:
     """Asks the model to fix the problems the validator found in its rule."""
     return "\n".join([
@@ -128,6 +134,88 @@ def _text_changes(message: str, scope: dict[str, Any]) -> list[dict[str, Any]]:
     return changes
 
 
+# The welcome's practice example (see orchestrator._is_example): its rule and
+# the words of its Description are fixed, like the example's button.
+_EXAMPLE_RULE = {"all": [{"fact": "githubBranchProtected", "operator": "equal", "value": True}]}
+_EXAMPLE_NAME = "Default branch must be protected"
+_EXAMPLE_DESCRIPTION = "Fails if the default branch is not protected"
+_DESCRIPTION_LINE_RE = re.compile(
+    r"^([ \t]*\**Description\**[ \t]*:[ \t]*).+$", re.IGNORECASE | re.MULTILINE,
+)
+
+
+def with_example_description(message: str) -> str:
+    """The reply with its Description set to the example's exact words.
+
+    Only when the reply's rule is the practice example's rule, so a different
+    rule never gets this Description; any other reply is returned as it is.
+    """
+    fence = RULE_FENCE_RE.search(message)
+    if not fence or _edited_rule(message) != _EXAMPLE_RULE:
+        return message
+    head = _DESCRIPTION_LINE_RE.sub(
+        lambda m: m.group(1) + _EXAMPLE_DESCRIPTION, message[: fence.start()],
+    )
+    return head + message[fence.start():]
+
+
+def check_to_test(reply: str | None, scope: dict[str, Any]) -> dict[str, Any] | None:
+    """dry_run_check's ``check`` for a test: the rule in ``reply`` (a drafted
+    check or an edited rule that isn't saved yet), or else (``reply`` None)
+    the saved check in the scope. None when it can't be read, e.g. a draft
+    without a retriever."""
+    if reply is not None:
+        rule = _edited_rule(reply)
+    else:
+        try:
+            rule = unwrap(json.loads(scope.get("current_rule") or ""))
+        except ValueError:
+            rule = None
+    if not isinstance(rule, dict):
+        return None
+    if scope.get("check_id"):
+        fields: dict[str, Any] | None = {
+            "name": scope.get("check_name") or "",
+            "description": scope.get("check_description") or "",
+            "fact_ids": scope.get("selected_fact_ids") or [],
+        }
+    else:
+        fields = _new_check_fields(reply or "", scope)
+    if not fields or not fields["name"] or not fields["fact_ids"]:
+        return None
+    return {
+        "name": fields["name"],
+        "description": fields["description"],
+        "factIds": fields["fact_ids"],
+        "rule": {"conditions": json.dumps(rule, separators=(",", ":"))},
+    }
+
+
+def example_draft(scope: dict[str, Any]) -> str | None:
+    """The practice example drafted by code, in the form the model drafts a
+    check, or None when no installed retriever has the example's fact."""
+    (condition,) = _EXAMPLE_RULE["all"]
+    retriever = next(
+        (
+            r.get("id")
+            for r in scope.get("available_fact_retrievers") or []
+            if any(f.get("name") == condition["fact"] for f in r.get("facts") or [])
+        ),
+        None,
+    )
+    if not retriever:
+        return None
+    rule = json.dumps({"conditions": _EXAMPLE_RULE})
+    return (
+        f"Name: {_EXAMPLE_NAME}\n\n"
+        f"Description: {_EXAMPLE_DESCRIPTION}\n\n"
+        f"Suggested Fact Retriever: {retriever}\n\n"
+        "Suggested Category: Security\n\n"
+        "Suggested Maturity Tier: Bronze\n\n"
+        f"Rule (json-rules-engine conditions)\n```json\n{rule}\n```"
+    )
+
+
 def _new_check_fields(message: str, scope: dict[str, Any]) -> dict[str, Any] | None:
     """Name, description, retriever, category and tier of a drafted check."""
     fence = RULE_FENCE_RE.search(message)
@@ -185,9 +273,11 @@ async def card_for_save_request(
     *,
     user_sub: str,
     backstage_token: str | None,
+    practice: bool = False,
 ) -> dict[str, Any] | None:
     """The confirm card again, ready to save, when the user just asks to
-    save or to skip the test, or None.
+    save or to skip the test, or None. ``practice``: the draft is the welcome's
+    example, so its card has the example's Description, as before.
 
     Built from the previous assistant reply (the drafted check or edited
     rule the user is answering), so "save this" gets the card without a
@@ -197,14 +287,15 @@ async def card_for_save_request(
     """
     if not messages or messages[-1].get("role") != "user":
         return None
-    latest = (messages[-1].get("content") or "").strip()
-    if not (_SAVE_REQUEST_RE.fullmatch(latest) or _SKIP_TEST_RE.fullmatch(latest)):
+    if not is_save_request(messages[-1].get("content") or ""):
         return None
     previous = next((m for m in reversed(messages[:-1]) if m.get("role") == "assistant"), None)
     if previous is None:
         return None
+    reply = previous.get("content") or ""
     card = await build_confirmation(
-        previous.get("content") or "", scope, user_sub=user_sub, backstage_token=backstage_token,
+        with_example_description(reply) if practice else reply,
+        scope, user_sub=user_sub, backstage_token=backstage_token,
     )
     return {**card, "test_skipped": True} if card else None
 

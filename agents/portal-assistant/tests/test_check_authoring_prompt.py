@@ -489,3 +489,14 @@ def test_teaching_how_a_check_is_built_offers_no_suggestions():
     prompt = _render(available_fact_retrievers=_RETRIEVERS)
     assert "Leave `choices` empty: they answer that in their own words." in prompt
     assert '"What would you like to check? Tell me in your own words."' in prompt
+
+
+def test_a_rule_has_only_the_conditions_the_user_asked_for():
+    new_check = _render(available_fact_retrievers=_RETRIEVERS)
+    edit = _render(available_fact_retrievers=_RETRIEVERS, check_id="abc-123", current_rule=_RULE)
+
+    for prompt in (new_check, edit):
+        assert "### Only what the user asked for" in prompt
+        assert "Don't add a condition of your own, even a valid or sensible one" in prompt
+        assert "no guard (such as checking that the repository could be read first)" in prompt
+

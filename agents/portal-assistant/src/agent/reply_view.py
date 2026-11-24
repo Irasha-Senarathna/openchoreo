@@ -22,8 +22,9 @@ _MAX_PICKS = 4
 _NO_FACT_RE = re.compile(
     r"No available fact measures (.+?),? so I can(?:'|’)?t build this check", re.IGNORECASE,
 )
-# `fact` (what it measures)
-_FACT_WITH_WORDS_RE = re.compile(r"`([A-Za-z][\w.]*)`\s*\(([^()\n]+)\)")
+# `fact` (what it measures); the model sometimes leaves the backticks off, and
+# any other word before a bracket is dropped later, as it isn't a known fact.
+_FACT_WITH_WORDS_RE = re.compile(r"`?(?<![\w.])([A-Za-z][\w.]*)`?\s*\(([^()\n]+)\)")
 _OTHER_OPTIONS_RE = re.compile(r"^[ \t]*\**Other options\**[ \t]*:\**[ \t]*(.+)$", re.I | re.M)
 _FOR_EXAMPLE_RE = re.compile(r"\(for example:?\s*([^()\n]+)\)", re.IGNORECASE)
 _CODE_RE = re.compile(r"`([^`\n]+)`")
@@ -191,7 +192,8 @@ def _which_value(message: str, scope: dict[str, Any]) -> NoticeView | None:
         title="Which value should pass?",
         subtitle=label,
         summary=f"{label} can be {listed}." if values else f"Which {label.lower()} should pass?",
-        chips_label="Pick one",
+        # One value needs no "Pick one" above it.
+        chips_label="Pick one" if len(chips) > 1 else None,
         chips=chips,
         ask="Or type another value",
     )

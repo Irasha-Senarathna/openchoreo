@@ -19,6 +19,7 @@ from src.agent import existing_check, orchestrator
 from src.agent.dry_run_view import DryRun
 from src.agent.orchestrator import _stamp_current_time
 from src.agent.stream_parser import ChatResponseParser
+from src.clients.mcp import BackstageToolError
 
 _FIXED = datetime(2026, 7, 14, 12, 0, 0, tzinfo=UTC)
 _PREFIX = "[current server time: 2026-07-14T12:00:00+00:00]\n"
@@ -434,13 +435,17 @@ class _RewriteAgent:
     """The agent's second, non-streamed run: returns ``reply`` or raises ``error``."""
 
     def __init__(self, reply=None, error=None):
+        # A list of replies is answered one by one, the last one again after that.
         self.reply, self.error, self.calls = reply, error, []
 
     async def ainvoke(self, payload):
         self.calls.append(payload["messages"])
         if self.error:
             raise self.error
-        return {"structured_response": SimpleNamespace(message=self.reply)}
+        reply = self.reply
+        if isinstance(reply, list):
+            reply = reply[min(len(self.calls), len(reply)) - 1]
+        return {"structured_response": SimpleNamespace(message=reply)}
 
 
 def _done_message(events):
@@ -1335,6 +1340,240 @@ def test_the_example_is_found_only_in_a_beginners_new_check():
     assert not orchestrator._is_example([{"role": "user", "content": "save it"}], beginner)
 
 
+_EXAMPLE_SCOPE = {
+    "case_type": "check_authoring",
+    "experience": "beginner",
+    "available_fact_retrievers": [
+        {"id": "githubRepositoryFactRetriever", "facts": [{"name": "githubBranchProtected"}]},
+    ],
+}
+
+
+async def test_the_beginners_example_is_drafted_by_code_with_no_model_call(monkeypatch):
+    # 2026-11-24: the same check every time, so the model isn't asked.
+    seen = {}
+
+    events, built = await _turn(
+        monkeypatch, [{"role": "user", "content": _EXAMPLE}], "unused",
+        scope=_EXAMPLE_SCOPE, seen=seen,
+    )
+
+    assert seen == {}  # the model was never asked
+    (draft,) = built
+    assert draft.startswith(
+        "Name: Default branch must be protected\n\n"
+        "Description: Fails if the default branch is not protected\n\n"
+        "Suggested Fact Retriever: githubRepositoryFactRetriever\n\n"
+        "Suggested Category: Security\n\n"
+        "Suggested Maturity Tier: Bronze\n\n",
+    )
+    assert _confirmation(events)["example"] is True
+    assert len(_save_cards(events)) == 1
+    done = json.loads(events[-1])
+    assert done["type"] == "done" and done["message"] == draft
+
+
+async def test_without_the_examples_fact_the_model_drafts_it(monkeypatch):
+    seen = {}
+    scope = {
+        **_EXAMPLE_SCOPE,
+        "available_fact_retrievers": [{"id": "r", "facts": [{"name": "githubVisibility"}]}],
+    }
+
+    await _turn(monkeypatch, [{"role": "user", "content": _EXAMPLE}], _DRAFTED, scope=scope, seen=seen)
+
+    assert "messages" in seen  # the model drafted it
+
+
+def test_only_the_examples_own_words_are_drafted_by_code():
+    asked = [{"role": "user", "content": _EXAMPLE}]
+    tested = [
+        *asked,
+        {"role": "assistant", "content": _DRAFTED},
+        {"role": "user", "content": "Test it on component:default/order-api"},
+    ]
+
+    assert orchestrator._example_draft(asked, _EXAMPLE_SCOPE)
+    assert orchestrator._example_draft(tested, _EXAMPLE_SCOPE) is None
+    assert orchestrator._example_draft(asked, {**_EXAMPLE_SCOPE, "experience": "experienced"}) is None
+    assert orchestrator._example_draft(asked, {**_EXAMPLE_SCOPE, "check_id": "c1"}) is None
+
+
+# ── The test picker's test, run by code ──────────────────────────────
+
+_PICKED = "Test it on component:default/order-api"
+_PRIVATE = {"all": [{"fact": "githubVisibility", "operator": "equal", "value": "private"}]}
+_PRIVATE_DRAFT = (
+    "Name: Repo must be private\n\n"
+    "Description: Fails if the repo is public\n\n"
+    "Suggested Fact Retriever: githubRepositoryFactRetriever\n\n"
+    "Rule (json-rules-engine conditions)\n```json\n"
+    + json.dumps({"conditions": _PRIVATE}) + "\n```"
+)
+_FAILED_RUN = {
+    "status": "failed", "passed": False, "summary": "…", "reasons": [],
+    "factValues": {"githubVisibility": "public"},
+}
+_SAVED_SCOPE = {
+    **_EDIT_SCOPE,
+    "check_name": "Repository must have a recent push",
+    "check_description": "Fails if there was no push in 30 days",
+    "selected_fact_ids": ["githubRepositoryFactRetriever"],
+}
+
+
+async def _picked_turn(monkeypatch, chat, scope, result=_FAILED_RUN, error=None):
+    """A turn whose dry_run_check code runs; returns (events, the tool calls,
+    the replies cards were built from, whether the model was asked)."""
+    calls, built, model = [], [], []
+
+    async def _fake_build_agent(*_args, **_kwargs):
+        model.append(True)
+        return object(), [], {}
+
+    async def _fake_tools(_auth):
+        return {}
+
+    async def _fake_call(_tools, name, args):
+        calls.append((name, args))
+        if error:
+            raise BackstageToolError(error)
+        return result
+
+    async def _fake_confirmation(message, scope, *, user_sub, backstage_token):
+        built.append(message)
+        return {**_CARD, "kind": "create"}
+
+    monkeypatch.setattr(orchestrator, "_build_agent", _fake_build_agent)
+    monkeypatch.setattr(orchestrator, "backstage_tools_as_user", _fake_tools)
+    monkeypatch.setattr(orchestrator, "call_backstage_tool", _fake_call)
+    monkeypatch.setattr(orchestrator, "build_confirmation", _fake_confirmation)
+    events = [
+        ev async for ev in orchestrator.stream_chat(
+            messages=chat, token="t", user_sub="u", scope=scope, backstage_token="b",
+        )
+    ]
+    return events, calls, built, bool(model)
+
+
+async def test_the_pickers_test_of_a_draft_runs_by_code_with_no_model_call(monkeypatch):
+    # 2026-11-24: the rule and the component are known; the model only ran the tool.
+    chat = [
+        {"role": "user", "content": "Repos must be private"},
+        {"role": "assistant", "content": _PRIVATE_DRAFT},
+        {"role": "user", "content": _PICKED},
+    ]
+
+    events, calls, built, model = await _picked_turn(
+        monkeypatch, chat, {"case_type": "check_authoring"},
+    )
+
+    assert not model
+    assert calls == [("dry_run_check", {
+        "entityRef": "component:default/order-api",
+        "check": {
+            "name": "Repo must be private",
+            "description": "Fails if the repo is public",
+            "factIds": ["githubRepositoryFactRetriever"],
+            "rule": {"conditions": json.dumps(_PRIVATE, separators=(",", ":"))},
+        },
+    })]
+    steps = [json.loads(ev) for ev in events if '"tool_call"' in ev]
+    assert [ev["activeForm"] for ev in steps] == ["Testing the check"]
+    assert any('"dry_run_result"' in ev for ev in events)
+    # The draft's save card again, tested: what's left is to save it.
+    assert built == [_PRIVATE_DRAFT]
+    assert _confirmation(events)["tested"] is True
+    (card,) = _save_cards(events)
+    assert _components(card)[0]["resultTitle"] == "Tested on order-api: Failed"
+    assert _questions(events) == []
+    done = json.loads(events[-1])
+    assert done["type"] == "done"
+    assert done["message"].startswith(
+        "Tested on component:default/order-api\n\norder-api doesn't meet this rule.",
+    )
+    assert "```" not in done["message"]  # so the draft is still the last rule
+
+
+async def test_the_pickers_test_of_the_saved_check_shows_the_test_card(monkeypatch):
+    passed = {
+        "status": "passed", "passed": True, "summary": "…", "reasons": [],
+        "factValues": {"githubDaysSinceLastPush": 3},
+    }
+
+    events, calls, built, model = await _picked_turn(
+        monkeypatch, [{"role": "user", "content": _PICKED}], _SAVED_SCOPE, result=passed,
+    )
+
+    assert not model
+    ((_name, args),) = calls
+    assert args["check"]["name"] == "Repository must have a recent push"
+    assert args["check"]["factIds"] == ["githubRepositoryFactRetriever"]
+    assert args["check"]["rule"] == {"conditions": _EDIT_SCOPE["current_rule"]}
+    assert built == [] and not _has_card(events)  # a test saves nothing
+    (event,) = _questions(events)
+    root = _components(event)[0]
+    assert (root["component"], root["status"]) == ("TestCard", "passed")
+
+
+async def test_the_pickers_test_of_the_example_stays_practice(monkeypatch):
+    draft = orchestrator.example_draft(_EXAMPLE_SCOPE)
+    chat = [
+        {"role": "user", "content": _EXAMPLE},
+        {"role": "assistant", "content": draft},
+        {"role": "user", "content": _PICKED},
+    ]
+
+    events, _calls, built, model = await _picked_turn(monkeypatch, chat, _EXAMPLE_SCOPE)
+
+    assert not model and built == [draft]
+    confirmation = _confirmation(events)
+    assert confirmation["tested"] is True and confirmation["example"] is True
+    note = _components(_save_cards(events)[0])[0]["note"]
+    assert "That's what a check is for" in note
+
+
+async def test_the_pickers_test_that_fails_shows_the_problem_card_at_once(monkeypatch):
+    chat = [
+        {"role": "user", "content": "Repos must be private"},
+        {"role": "assistant", "content": _PRIVATE_DRAFT},
+        {"role": "user", "content": "Test it on component:default/nope"},
+    ]
+
+    events, calls, built, model = await _picked_turn(
+        monkeypatch, chat, {"case_type": "check_authoring"},
+        error="No entity component:default/nope in the catalog",
+    )
+
+    assert not model and len(calls) == 1  # no retry: there's no input to fix
+    assert built == [] and not _has_card(events)
+    (event,) = _questions(events)
+    root = _components(event)[0]
+    assert (root["component"], root["title"]) == ("NoticeCard", "Couldn't test the check")
+    assert root["summary"] == "nope isn't in the catalog. Check the component's name."
+    done = json.loads(events[-1])
+    assert done["message"] == (
+        "Couldn't test the check: nope isn't in the catalog. Check the component's name."
+    )
+
+
+def test_only_the_pickers_words_with_a_check_to_read_are_run_by_code():
+    drafted = [
+        {"role": "user", "content": "Repos must be private"},
+        {"role": "assistant", "content": _PRIVATE_DRAFT},
+    ]
+    new = {"case_type": "check_authoring"}
+
+    assert orchestrator._picked_test([*drafted, {"role": "user", "content": _PICKED}], new)
+    # Typed in other words: the model reads it.
+    for typed in ("test it on order-api", "Test it on order-api", f"{_PICKED} and make it public"):
+        assert orchestrator._picked_test([*drafted, {"role": "user", "content": typed}], new) is None
+    # A draft without a retriever, or nothing to test: the model reads it too.
+    no_retriever = [drafted[0], {"role": "assistant", "content": _DRAFTED}]
+    assert orchestrator._picked_test([*no_retriever, {"role": "user", "content": _PICKED}], new) is None
+    assert orchestrator._picked_test([{"role": "user", "content": _PICKED}], new) is None
+
+
 async def test_a_check_tested_as_it_is_drafted_gets_a_tested_save_card(monkeypatch):
     drafted = (
         "**Tested on** `component:default/order-api`\n"
@@ -1711,7 +1950,7 @@ async def test_a_new_check_chat_opens_with_the_models_welcome(monkeypatch):
 
     events, built = await _turn(
         monkeypatch, [{"role": "user", "content": "Hi"}], "Welcome!",
-        scope={"case_type": "check_authoring", "welcome": True, "experience": "beginner"},
+        scope={"case_type": "check_authoring", "welcome": True, "experience": "experienced"},
         seen=seen, card=_WELCOME_CARD,
     )
 
@@ -1723,9 +1962,43 @@ async def test_a_new_check_chat_opens_with_the_models_welcome(monkeypatch):
     assert _components(event)[0]["title"] == "I can help you write checks"
 
 
+async def test_a_beginners_welcome_is_fixed_words_with_no_model_call(monkeypatch):
+    # 2026-11-24: the prompt fixed nearly every word, and the model still
+    # changed some, so code sends the card at once.
+    seen = {}
+
+    events, built = await _turn(
+        monkeypatch,
+        [{"role": "user", "content": "I'm new to checks. Walk me through it, with examples."}],
+        "Welcome!",
+        scope={"case_type": "check_authoring", "welcome": True, "experience": "beginner"},
+        seen=seen, card=_WELCOME_CARD,
+    )
+
+    assert seen == {}  # the model was never asked
+    assert built == [] and not _has_card(events)
+    (event,) = _questions(events)
+    components = _components(event)
+    assert components[0]["title"] == "Let's write your first check"
+    assert components[0]["summary"] == (
+        "A check is a rule every service has to pass. For example: the default branch must be "
+        "protected. We'll go one step at a time. Need any clarification, or tell me what you'd "
+        "like your check to make sure of?"
+    )
+    assert [(c["label"], c["value"]) for c in components if c["component"] == "ReplyLine"] == [
+        ("Describe it", "In your own words"),
+        ("I draft the rule", "You see it before anything is saved"),
+        ("Test it", "On one of your components"),
+        ("Save it", "As a draft, or publish it"),
+    ]
+    assert [
+        c["action"]["event"]["userMessage"] for c in components if c["component"] == "PickRow"
+    ] == [_EXAMPLE]
+    done = json.loads(events[-1])
+    assert done["type"] == "done" and done["message"].startswith("Let's write your first check")
+
+
 @pytest.mark.parametrize("scope", [
-    {"case_type": "check_authoring"},
-    {"case_type": "check_authoring", "experience": "beginner"},
     {"case_type": "check_authoring", "experience": "experienced"},
     {**_EDIT_SCOPE, "experience": "experienced"},
 ])
@@ -1759,7 +2032,8 @@ async def test_a_welcome_written_only_in_its_card_is_shown(monkeypatch):
     # The model often leaves `message` empty when the note says "in `card`".
     events, _built = await _turn(
         monkeypatch, [{"role": "user", "content": "Hi"}], "",
-        scope={"case_type": "check_authoring", "welcome": True}, card=_WELCOME_CARD,
+        scope={"case_type": "check_authoring", "welcome": True, "experience": "experienced"},
+        card=_WELCOME_CARD,
     )
 
     assert not any('"type": "error"' in ev for ev in events)
@@ -1770,20 +2044,12 @@ async def test_a_welcome_written_only_in_its_card_is_shown(monkeypatch):
 
 
 @pytest.mark.parametrize(("experience", "words"), [
-    ("beginner", [
-        '"How it works"', "Leave `choices` empty",
-        "Need any clarification, or tell me what you'd like your check to make sure of?",
-    ]),
     ("experienced", [
         '`title` exactly "Checks you can write"', "Leave `choices` empty.",
         "one section per area",
         "Here are some checks from different areas. They use only a few of the facts you can "
         "work with. Would you like to write a check from this list, or see all the facts for "
         "a specific area?",
-    ]),
-    (None, [
-        '"Ways to work"', '"New to checks"', '"I\'m familiar with checks"',
-        "Checks help every team follow your security standards.",
     ]),
 ])
 def test_the_welcome_suits_the_users_experience(experience, words):
@@ -1842,29 +2108,17 @@ async def test_an_edit_chat_welcome_offers_the_two_options(monkeypatch):
     )
 
 
-async def test_a_chat_opened_before_a_level_asks_how_to_work_in_the_models_words(monkeypatch):
-    card = {
-        "title": "Let's build a check", "summary": "Tell me a rule; I'll make it a check. How?",
-        "sections": [{"label": "Ways to work", "lines": [
-            {"label": "I'm familiar with checks", "value": "Name the facts, I'll keep up."},
-            {"label": "New to checks", "value": "We go step by step."},
-        ]}],
-        "choices": [{"label": "Ignored", "message": "Ignored"}],
-    }
-    events, _built = await _turn(
-        monkeypatch, [{"role": "user", "content": "Hi"}], "",
-        scope={"case_type": "check_authoring", "welcome": True}, card=card,
+async def test_a_welcome_flag_without_a_level_is_an_ordinary_turn(monkeypatch):
+    # The opening before a level is the drawer's own: no model welcome.
+    seen = {}
+
+    await _turn(
+        monkeypatch, [{"role": "user", "content": "Hi"}], "Hello",
+        scope={"case_type": "check_authoring", "welcome": True}, seen=seen,
     )
 
-    (event,) = _questions(events)
-    components = _components(event)
-    assert components[0]["title"] == "Let's build a check"
-    assert components[0]["choices"] == []  # the drawer's picker sets the level
-    # The levels are fixed, in order; the model only describes them.
-    assert [(c["label"], c["value"]) for c in components if c["component"] == "ReplyLine"] == [
-        ("New to checks", "We go step by step."),
-        ("I'm familiar with checks", "Name the facts, I'll keep up."),
-    ]
+    assert seen["edit_phase"] != "welcome"
+    assert seen["messages"][-1]["content"].endswith("Hi")
 
 
 
@@ -1893,11 +2147,11 @@ async def test_a_new_check_welcome_offers_the_same_options_for_each_level(
 
 async def test_the_level_message_reaches_the_welcome_note(monkeypatch):
     seen = {}
-    level = "I'm new to security checks. Please guide me step by step."
+    level = "I'm familiar with checks. Show me the available facts."
 
     await _turn(
         monkeypatch, [{"role": "user", "content": level}], "Welcome!",
-        scope={"case_type": "check_authoring", "welcome": True, "experience": "beginner"},
+        scope={"case_type": "check_authoring", "welcome": True, "experience": "experienced"},
         seen=seen, card=_WELCOME_CARD,
     )
 
@@ -1987,16 +2241,45 @@ async def test_a_no_fact_reply_with_alternatives_is_left_alone(monkeypatch):
     assert _done_message(events) == _NO_FACT_WITH_IDEAS
 
 
-async def test_a_rewrite_that_still_has_no_alternatives_is_not_used(monkeypatch):
-    # One round only: the first reply is kept and the card asks what to check.
-    agent = _RewriteAgent(reply=_BARE_NO_FACT.replace("instead", "otherwise"))
+async def test_rewrites_that_still_have_no_alternatives_are_not_used(monkeypatch, caplog):
+    # Two rounds at most: then the first reply is kept and the card asks what to check.
+    invented = _NO_FACT_WITH_IDEAS.replace("githubHasCodeowners", "githubHasReadme").replace(
+        "githubHasSecurityPolicy", "githubHasLicense",
+    )
+    agent = _RewriteAgent(reply=invented)
 
     events, _built = await _turn(
         monkeypatch, _README_CHAT, _BARE_NO_FACT, scope=_NO_README_SCOPE, agent=agent,
     )
 
-    assert len(agent.calls) == 1
+    assert len(agent.calls) == orchestrator._ALTERNATIVES_TRIES == 2
     assert _done_message(events) == _BARE_NO_FACT
+    # What the model wrote is in the log, so a rejected rewrite can be read.
+    rejected = [r.getMessage() for r in caplog.records if "no usable alternatives" in r.getMessage()]
+    assert len(rejected) == 2 and "githubHasReadme" in rejected[0]
+
+
+async def test_a_second_rewrite_can_give_the_alternatives(monkeypatch):
+    # The first rewrite names a fact that doesn't exist; the second is right.
+    invented = _NO_FACT_WITH_IDEAS.replace("githubHasCodeowners", "githubHasReadme").replace(
+        "githubHasSecurityPolicy", "githubHasLicense",
+    )
+    agent = _RewriteAgent(reply=[invented, _NO_FACT_WITH_IDEAS])
+
+    events, _built = await _turn(
+        monkeypatch, _README_CHAT, _BARE_NO_FACT, scope=_NO_README_SCOPE, agent=agent,
+    )
+
+    assert len(agent.calls) == 2
+    assert _done_message(events) == _NO_FACT_WITH_IDEAS
+
+
+async def test_a_first_rewrite_that_works_is_the_only_one(monkeypatch):
+    agent = _RewriteAgent(reply=_NO_FACT_WITH_IDEAS)
+
+    await _turn(monkeypatch, _README_CHAT, _BARE_NO_FACT, scope=_NO_README_SCOPE, agent=agent)
+
+    assert len(agent.calls) == 1
 
 
 # ── a drafted new check like a saved one ─────────────────────────────
@@ -2098,3 +2381,91 @@ async def test_create_a_separate_check_gets_the_save_card_without_the_model(monk
     (event,) = _a2ui(events)
     assert _components(event)[0]["component"] == "SaveCard"
     assert _done_message(events) == _DRAFTED
+
+
+async def test_the_save_card_says_the_test_failed_from_the_tools_own_error(monkeypatch):
+    # The model's reply, with its own "Tested on" line, doesn't decide it.
+    reply = (
+        "Tested on component:default/order-apx\n"
+        "Dry-run error: InputError: No entity component:default/order-apx in the catalog.\n\n"
+        + _STEP2
+    )
+
+    events = await _tools_turn(monkeypatch, [_NO_ENTITY], reply=reply, confirmation=_CARD)
+
+    note = _components(_save_cards(events)[0])[0]["note"]
+    assert note.startswith(
+        "Couldn't test the check: order-apx isn't in the catalog. Check the component's name.",
+    )
+    assert "Tested on" not in note and "Dry-run" not in note
+
+
+async def test_a_failed_test_the_model_got_past_adds_no_note(monkeypatch):
+    events = await _tools_turn(
+        monkeypatch, [_NO_ENTITY, ("list_checks", "success", "[]")], reply=_STEP2, confirmation=_CARD,
+    )
+
+    note = _components(_save_cards(events)[0])[0].get("note") or ""
+    assert "Couldn't test the check" not in note
+
+
+def test_save_it_after_the_example_is_still_the_example_only_for_its_save_card():
+    beginner = {"case_type": "check_authoring", "experience": "beginner"}
+    chat = [
+        {"role": "user", "content": _EXAMPLE},
+        {"role": "assistant", "content": _DRAFTED},
+        {"role": "user", "content": "Test it on component:default/order-api"},
+        {"role": "assistant", "content": _DRAFTED},
+        {"role": "user", "content": "save it"},
+    ]
+
+    assert orchestrator._is_example(chat, beginner, past_save=True)
+    # Everywhere else "save it" is not the example's words, as before.
+    assert not orchestrator._is_example(chat, beginner)
+    assert not orchestrator._is_example(
+        [{"role": "user", "content": "Repos must be private"}, *chat[-1:]], beginner, past_save=True,
+    )
+
+
+def test_the_beginner_welcome_has_no_dash_or_ill_sentence():
+    # Its exact words: test_a_beginners_welcome_is_fixed_words_with_no_model_call.
+    words = orchestrator._card_text(orchestrator._BEGINNER_WELCOME)
+
+    assert "—" not in words and "walk you through" not in words
+
+
+def test_a_log_excerpt_is_one_short_line():
+    assert orchestrator._log_excerpt("a\n\n  b") == "a b"
+    assert orchestrator._log_excerpt("x" * 700) == "x" * 599 + "…"
+
+
+_GUARDED_DRAFT = (
+    "Name: Repository must be private\n\nSuggested Fact Retriever: githubRepositoryFactRetriever\n\n"
+    "Rule (json-rules-engine conditions)\n```json\n"
+    '{"conditions": {"all": [{"fact": "githubRepositoryResolved", "operator": "equal", '
+    '"value": true}, {"fact": "githubVisibility", "operator": "equal", "value": "private"}]}}\n```'
+)
+
+
+async def test_a_new_checks_card_is_built_without_the_guard_nobody_asked_for(monkeypatch):
+    chat = [{"role": "user", "content": "Repositories must be private"}]
+
+    events, built = await _turn(
+        monkeypatch, chat, _GUARDED_DRAFT, scope={"case_type": "check_authoring"},
+    )
+
+    assert "githubRepositoryResolved" not in built[0]
+    assert "githubRepositoryResolved" not in _done_message(events)
+    assert "githubVisibility" in built[0]
+
+
+async def test_an_edit_keeps_every_condition_of_the_saved_rule(monkeypatch):
+    # Only a new check loses the guard: an edit starts from the saved rule.
+    chat = [{"role": "user", "content": "Repositories must be private"}]
+
+    _events, built = await _turn(
+        monkeypatch, chat, _GUARDED_DRAFT, scope={**_EDIT_SCOPE, "check_id": "c1"},
+    )
+
+    assert not built or "githubRepositoryResolved" in built[0]
+
