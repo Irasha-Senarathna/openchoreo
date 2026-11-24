@@ -274,6 +274,37 @@ async def test_save_this_still_returns_the_card_without_a_model_call(monkeypatch
     assert _has_card(events)
 
 
+async def test_a_failing_shortcut_falls_back_to_the_model(monkeypatch):
+    async def _broken(*args, **kwargs):
+        raise KeyError("valid")
+
+    built = []
+
+    async def _fake_build_agent(token, scope, **_kwargs):
+        built.append(scope)
+        return object(), [], {}
+
+    async def _reply(agent, messages, parser, **_kwargs):
+        parser.set_message("Here is the check again.")
+        return
+        yield  # makes this an async generator
+
+    monkeypatch.setattr(orchestrator, "card_for_save_request", _broken)
+    monkeypatch.setattr(orchestrator, "card_for_separate_check", _broken)
+    monkeypatch.setattr(orchestrator, "_build_agent", _fake_build_agent)
+    monkeypatch.setattr(orchestrator, "_yield_chunks", _reply)
+    events = [
+        json.loads(ev)
+        async for ev in orchestrator.stream_chat(
+            messages=[{"role": "user", "content": "save it"}],
+            token="t", user_sub="u", scope=None, backstage_token="b",
+        )
+    ]
+
+    assert len(built) == 1
+    assert events[-1] == {"type": "done", "message": "Here is the check again."}
+
+
 _TWO_CHOICES = (
     "**Please confirm:**\n"
     "1. **Proposed rule:** `githubDaysSinceLastPush` `lessThanInclusive` `60` — 60 or less\n"

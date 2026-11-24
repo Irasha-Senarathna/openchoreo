@@ -669,10 +669,14 @@ async def stream_chat(
 
     # "save this" right after a drafted check or edited rule: the confirm
     # card again, built by code from that reply — no model call needed.
-    save_card = await card_for_save_request(
-        messages, scope, user_sub=user_sub, backstage_token=backstage_token,
-        practice=_is_example(messages, scope, past_save=True),
-    )
+    try:
+        save_card = await card_for_save_request(
+            messages, scope, user_sub=user_sub, backstage_token=backstage_token,
+            practice=_is_example(messages, scope, past_save=True),
+        )
+    except Exception:  # noqa: BLE001 — answer with the model instead
+        logger.warning("Save card shortcut failed; answering with the model", exc_info=True)
+        save_card = None
     if save_card:
         yield _emit_event(save_card)
         yield _emit_event(_save_card_ui(save_card, scope))
@@ -683,9 +687,13 @@ async def stream_chat(
     # the draft: the draft's save card, as the draft would have had it, built
     # by code from that reply. The reply is the draft again, so later turns
     # read it as before.
-    separate = await card_for_separate_check(
-        messages, scope, user_sub=user_sub, backstage_token=backstage_token,
-    )
+    try:
+        separate = await card_for_separate_check(
+            messages, scope, user_sub=user_sub, backstage_token=backstage_token,
+        )
+    except Exception:  # noqa: BLE001 — answer with the model instead
+        logger.warning("Separate check shortcut failed; answering with the model", exc_info=True)
+        separate = None
     if separate:
         separate_card, draft = separate
         yield _emit_event(separate_card)
