@@ -114,6 +114,22 @@ def test_check_authoring_keeps_only_backstage_read_tools():
     ]
 
 
+@pytest.mark.parametrize("case_type", [None, "unknown_case"])
+def test_other_chats_get_no_backstage_check_tools(case_type):
+    tools = [
+        _FakeTool(name=n)
+        for n in (
+            "list_checks", "get_check", "list_fact_schemas",
+            "get_entity_facts", "dry_run_check", "validate_check",
+            "list_components", "query_component_logs",
+        )
+    ]
+
+    filtered = _filter_tools_for_case(tools, case_type)
+
+    assert _names(filtered) == ["list_components", "query_component_logs"]
+
+
 def test_check_authoring_drops_create_check_as_a_write():
     filtered = _filter_tools_for_case([_FakeTool(name="create_check")], "check_authoring")
 

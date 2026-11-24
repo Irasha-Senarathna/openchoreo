@@ -214,6 +214,10 @@ def _filter_tools_for_case(tools: list[Any], case_type: str | None) -> list[Any]
          stays focused. No-op when ``case_type`` is missing or unknown.
     """
     tools = [t for t in tools if not is_mutating(t)]
+    # The Backstage check tools are for check authoring only. Other chats with
+    # no tool list of their own would otherwise get them, on the static token.
+    if case_type != "check_authoring":
+        tools = [t for t in tools if t.name not in _TOOLS_FOR_CASE["check_authoring"]]
     if not case_type:
         return tools
     allowed = _TOOLS_FOR_CASE.get(case_type)
