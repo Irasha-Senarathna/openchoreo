@@ -10,6 +10,7 @@ user's click, so the confirm endpoint saves exactly what was shown:
 - ``sign`` wraps an action for one user, valid for ``ttl_s`` seconds.
 - ``consume`` checks the signature, expiry and user, and refuses a token
   that was already used. Its result is the action to run.
+- ``release`` lets a token be confirmed again when its confirm saved nothing.
 
 No model is involved in either step. Used ids are kept in memory, so with
 several replicas a token could be confirmed once per replica; the card
@@ -105,3 +106,9 @@ def consume(token: str, user_sub: str) -> dict[str, Any]:
         raise InvalidAction("This change was already confirmed.")
     _USED[payload["id"]] = payload["exp"]
     return payload["action"]
+
+
+def release(token: str) -> None:
+    """Let ``token`` be confirmed again, after a confirm that saved nothing."""
+    body, _, _ = token.partition(".")
+    _USED.pop(json.loads(_unb64(body))["id"], None)

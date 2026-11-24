@@ -16,7 +16,7 @@ import logging
 from typing import Any, Literal
 
 from common.auth.bearer import BearerTokenAuth
-from src.agent.pending_actions import consume
+from src.agent.pending_actions import consume, release
 from src.clients.mcp import BackstageToolError, backstage_tools_as_user, call_backstage_tool
 
 logger = logging.getLogger(__name__)
@@ -74,11 +74,15 @@ async def confirm_check_change(
             saved = await call_backstage_tool(tools, "create_check", _save_args(action, apply_texts))
             check_id, current = saved["id"], "draft"
         else:
-            await call_backstage_tool(tools, "update_check", _save_args(action, apply_texts))
-            check_id, current = action["check_id"], action["status"]
+            saved = await call_backstage_tool(tools, "update_check", _save_args(action, apply_texts))
+            # The status the check has now, which may have changed since the card was built.
+            check_id, current = action["check_id"], saved.get("status", action["status"])
+    # Nothing was saved, so the same card can be tried again.
     except BackstageToolError as exc:
+        release(token)
         raise ConfirmError(f"The check wasn't saved: {exc}") from exc
     except Exception as exc:  # noqa: BLE001 — transport failure: say so plainly
+        release(token)
         logger.warning("Confirm: saving check failed", exc_info=True)
         raise ConfirmError("The check wasn't saved: Backstage couldn't be reached.") from exc
 

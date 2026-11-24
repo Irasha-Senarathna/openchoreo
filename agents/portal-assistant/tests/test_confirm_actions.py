@@ -37,7 +37,7 @@ def backstage(monkeypatch):
     """Fake Backstage tools; records (tool, args) per call."""
     monkeypatch.setattr(pending_actions.settings, "portal_assistant_action_secret", "s")
     pending_actions._USED.clear()
-    state = {"calls": [], "fail": None, "auth": None}
+    state = {"calls": [], "fail": None, "auth": None, "outputs": {}}
 
     async def fake_tools(auth):
         state["auth"] = auth
@@ -47,6 +47,8 @@ def backstage(monkeypatch):
         state["calls"].append((name, args))
         if state["fail"] == name:
             raise BackstageToolError("You don't have the manage permission.")
+        if name in state["outputs"]:
+            return state["outputs"][name]
         return {"id": "new-id"} if name == "create_check" else {}
 
     monkeypatch.setattr(confirm_actions, "backstage_tools_as_user", fake_tools)
@@ -122,6 +124,16 @@ async def test_save_a_published_check_as_a_draft(backstage):
     assert result["status"] == "draft"
 
 
+async def test_a_check_published_since_the_card_is_reported_as_published(backstage):
+    # The card was built for a draft; someone published the check before the click.
+    backstage["outputs"]["update_check"] = {"id": "c1", "name": "New name", "status": "published"}
+
+    result = await _confirm(_EDIT, "published")
+
+    assert _names(backstage) == ["update_check"]
+    assert result == {"check_id": "c1", "status": "published", "message": "Saved as published."}
+
+
 # ── a new check ────────────────────────────────────────────────────────
 
 
@@ -168,6 +180,37 @@ async def test_a_refused_save_saves_nothing(backstage):
     with pytest.raises(ConfirmError, match="wasn't saved: You don't have"):
         await _confirm(_EDIT, "published")
     assert _names(backstage) == ["update_check"]
+
+
+async def test_after_a_failed_save_the_card_can_be_tried_again(backstage):
+    token = sign(_EDIT, "user-a")
+    backstage["fail"] = "update_check"
+    with pytest.raises(ConfirmError, match="wasn't saved"):
+        await confirm_check_change(
+            token, user_sub="user-a", backstage_token="t", status="draft", apply_texts=True,
+        )
+
+    backstage["fail"] = None
+    result = await confirm_check_change(
+        token, user_sub="user-a", backstage_token="t", status="draft", apply_texts=True,
+    )
+
+    assert result["message"] == "Saved as a draft."
+    assert _names(backstage) == ["update_check", "update_check"]
+
+
+async def test_after_a_failed_publish_the_saved_card_is_used_up(backstage):
+    token = sign(_NEW, "user-a")
+    backstage["fail"] = "publish_check"
+    await confirm_check_change(
+        token, user_sub="user-a", backstage_token="t", status="published", apply_texts=True,
+    )
+
+    with pytest.raises(InvalidAction, match="already confirmed"):
+        await confirm_check_change(
+            token, user_sub="user-a", backstage_token="t", status="published", apply_texts=True,
+        )
+    assert _names(backstage) == ["create_check", "publish_check"]
 
 
 async def test_without_a_backstage_token_the_card_can_be_tried_again(backstage):
