@@ -51,8 +51,9 @@ class Settings(CommonSettings):
     # the openchoreo + observability MCPs only).
     rca_agent_api_url: str = ""
     # Backstage's mcp-actions endpoint serving the check-authoring tools
-    # (list_checks / get_check / list_fact_schemas / get_entity_facts /
-    # dry_run_check), e.g.
+    # (list_checks, get_check, list_fact_schemas, get_entity_facts,
+    # dry_run_check, validate_check, and the save tools the confirm card
+    # runs), e.g.
     # http://localhost:7007/api/mcp-actions/v1/check-authoring. Empty
     # disables registration of the backstage MCP server.
     backstage_mcp_url: str = ""

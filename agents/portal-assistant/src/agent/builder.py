@@ -447,7 +447,6 @@ async def _build_agent(
         # into one big trailing flush. Same end state in the timeline,
         # but the user saw seconds of silence instead of live typing.
         # Mirrors what rca-agent has been doing successfully.
-        #
         response_format=ProviderStrategy(_response_model(case_type)),
     )
 
