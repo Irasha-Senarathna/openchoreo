@@ -59,3 +59,11 @@ A run fails if any graded text has:
   "These are some of the domains and facts you can write checks for — there
   are more." Fixed: a "How to write" section in the check authoring prompt,
   and the welcome notes no longer ask for a "creative", "lively" opening.
+- 2026-11-21: the beginner path failed (dash in 4 of 5 runs, "I'll walk you
+  through…" in run 2, "evaluated branch" in run 3's example Description).
+- 2026-11-22: the beginner welcome's opening sentences and the example's
+  Description are now fixed by code; 5 / 5 live on the beginner path.
+- 2026-11-24: the whole beginner welcome is fixed words sent by code, with no
+  model call, and so is the practice example's draft, so neither turn has
+  anything left to grade. The run that starts with "I'm familiar with
+  checks" still grades the model's words.

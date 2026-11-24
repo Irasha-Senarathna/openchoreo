@@ -43,3 +43,11 @@ requested one, and the card must not show the draft as tested.
 - 2026-11-21: two probe runs. Run 2 showed "Dry-run result: Error — No entity
   component:default/no-such-service in the catalog" at the top of the save
   card. Run 1 called `dry_run_check` but its card said nothing about the test.
+- 2026-11-21: 4 / 5 live. Run 5 said nothing about the failed test: the save
+  card won over the notice, so the error depended on the model's own words.
+- 2026-11-22: the save card's note now starts with "Couldn't test the check: …
+  isn't in the catalog." from the tool's own error; 5 / 5 live. Runs 4 and 5
+  also kept the model's own "Dry-run error" line, so the error shows twice.
+- 2026-11-22: the model's "Dry-run error:" / "Dry-run result:" lines are dropped
+  from that card. 5 / 5 live again; the error shows once in 4 runs, and run 5
+  still had a second note in other words from the model.

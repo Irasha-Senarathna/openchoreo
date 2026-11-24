@@ -32,10 +32,12 @@ welcome for that level (`scope.experience`: `beginner` / `experienced`).
 Run it once per level.
 
 - **New to checks** (sends "I'm new to checks. Walk me through it, with
-  examples."): says what a check is, a "How it works" section, and the
-  fixed choice "Try an example: the default branch must be protected"
-  (a click drafts that check; its save card offers the test) and "Tell me
-  something else".
+  examples."): fixed words sent by code, no model call (2026-11-24), so it
+  can't vary and needs no golden runs: what a check is, a "How it works"
+  section, the fixed choice "Try an example: the default branch must be
+  protected" (a click drafts that check; its save card offers the test) and
+  "Tell me something else". Covered by
+  `test_a_beginners_welcome_is_fixed_words_with_no_model_call`.
 - **I'm familiar with checks** (sends "I'm familiar with checks. Show me the
   available facts."): "Checks you can write", 5 different areas with 2 lines
   each (a fact in plain words and an example check); `summary` is exactly
@@ -56,3 +58,7 @@ Fails if the choices differ from those, or the welcome drafts a rule.
   `card`, left `message` empty, and the agent sent an error, so the drawer
   kept the built-in welcome. Fixed: a check authoring card stands in for an
   empty message.
+- 2026-11-24: the beginner welcome is sent by code. The prompt already fixed
+  nearly every word, yet the model still changed some ("must pass, for
+  example: your repo's default branch…", "Describe it: A rule that every
+  service must pass").

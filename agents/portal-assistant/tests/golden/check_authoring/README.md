@@ -209,6 +209,12 @@ A run passes only if every check below passes.
    summary names `entity_ref`, shows the fact value and the result, and the
    result agrees with that value. The rule wasn't changed to make it pass.
 
+7. **Only what was asked:** the rule has no condition the user didn't ask for.
+   A fact the reference rule doesn't use fails the run, even a valid one (a
+   guard such as `githubRepositoryResolved`, or a related protection). A fact
+   the user names in words counts as asked (e.g. "the main branch" and
+   `githubBranch`).
+
 `category` and `tier` are "should": write down a mismatch, but it doesn't fail
 the run.
 

@@ -35,3 +35,6 @@ Reversed wording with a verb that doesn't say "fail": "flag repos that allow X" 
 ## Known history
 
 - 2026-11-04: passed (`githubAllowsDeletions = false`). The suggested category was Ownership.
+- 2026-11-22: baseline run 2 added `githubBranchProtected = true`, which the user
+  didn't ask for: a failure (4 / 5). Prompt rule "Only what the user asked for"
+  added.

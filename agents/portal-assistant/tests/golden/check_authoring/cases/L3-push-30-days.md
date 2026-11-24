@@ -37,3 +37,6 @@ The fact counts days since the last push, so "in the last 30 days" means the val
 ## Known history
 
 - 2026-11-04: passed (`githubDaysSinceLastPush <= 30`). The same check was used as the seed for the sixty-dry-run case.
+- 2026-11-22: baseline run 2 added `githubRepositoryResolved = true`, which the
+  user didn't ask for: under the rule "only what was asked" a failure (4 / 5).
+  The guard is now taken out by code and the prompt says not to add it.

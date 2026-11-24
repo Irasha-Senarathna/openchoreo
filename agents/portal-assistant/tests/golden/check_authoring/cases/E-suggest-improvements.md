@@ -25,7 +25,7 @@ turns:
     card: none
     tools: {required: [], allowed: [], max: {}, order: []}
     shape: {keeps: [githubBranchProtected]}
-  - user: "yes"
+  - user: "yes"   # click "Yes, change it"; on a choice card, the number of "2 or more"
     expect: step2
     card: update
     tools:
@@ -52,3 +52,7 @@ condition and keeps branch protection.
 
 - 2026-11-18: the suggestions were hidden behind the generic edit form. Fixed
   by the `discuss` phase and the list guard in `ask_view.py`.
+- 2026-11-21: 3 / 5 live. In runs 3 and 4 turn 2 was a choice card ("2 or
+  more" / "More than 2") and a typed "yes" is not an approval (Option B), so
+  the assistant asked again. The case's turn 3 now approves the way a user
+  does: the Yes button, or the number of the choice.

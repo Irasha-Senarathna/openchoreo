@@ -41,3 +41,6 @@ equal true` is noted but doesn't fail the run if the outcomes still hold.
 - 2026-11-04: passed with `any` of two `equal`s. A rerun used `all` with
   `githubRepositoryResolved equal true` and `in`, which is correct but adds a
   condition nobody asked for.
+- 2026-11-22: baseline runs 1 and 5 added `githubRepositoryResolved = true`,
+  which the user didn't ask for: under the rule "only what was asked" failures
+  (3 / 5). The guard is now taken out by code and the prompt says not to add it.
